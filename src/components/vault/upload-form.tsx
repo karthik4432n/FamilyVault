@@ -1,0 +1,473 @@
+"use client";
+
+import { useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AlertCircle,
+  CheckCircle2,
+  FileUp,
+  Loader2,
+  Lock,
+  ShieldCheck,
+  Upload,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  MAX_FILE_SIZE_LABEL,
+  SUPPORTED_ACCEPT_ATTRIBUTE,
+} from "@/lib/constants";
+import { formatFileSize } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import {
+  resolveDisplayName,
+  validateUploadFile,
+} from "@/lib/validation/documents";
+import type { DocumentWithOwner, ProfileRecord } from "@/types/database";
+
+interface UploadFormProps {
+  profile: ProfileRecord;
+  familyMembers: ProfileRecord[];
+  isPreviewMode: boolean;
+  backHref: string;
+}
+
+interface UploadApiResponse {
+  document?: DocumentWithOwner;
+  error?: string;
+}
+
+function sendUploadRequest(
+  formData: FormData,
+  onProgress: (percent: number) => void
+): Promise<{ status: number; data: UploadApiResponse }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/documents", true);
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        const pct = Math.min(100, Math.round((event.loaded / event.total) * 100));
+        onProgress(pct);
+      }
+    };
+
+    xhr.onload = () => {
+      let data: UploadApiResponse = {};
+      try {
+        data = JSON.parse(xhr.responseText || "{}") as UploadApiResponse;
+      } catch {
+        data = {};
+      }
+      resolve({ status: xhr.status, data });
+    };
+
+    xhr.onerror = () => {
+      reject(new Error("NETWORK_ERROR"));
+    };
+
+    xhr.onabort = () => {
+      reject(new Error("ABORTED"));
+    };
+
+    xhr.send(formData);
+  });
+}
+
+export function UploadForm({
+  profile,
+  familyMembers,
+  isPreviewMode,
+  backHref,
+}: UploadFormProps) {
+  const router = useRouter();
+  const isFamilyAccount = profile.role === "family";
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const submittingRef = useRef(false);
+
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [customName, setCustomName] = useState("");
+  const [selectedOwnerId, setSelectedOwnerId] = useState<string>(
+    isFamilyAccount ? (familyMembers[0]?.id ?? "") : profile.id
+  );
+  const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+
+  const handleFileSelection = (file: File | null) => {
+    if (!file || isUploading) return;
+
+    const validation = validateUploadFile({
+      filename: file.name,
+      mimeType: file.type,
+      size: file.size,
+    });
+
+    if (!validation.valid) {
+      setSelectedFile(null);
+      setFileError(validation.error ?? "Unable to use this file.");
+      return;
+    }
+
+    setFileError(null);
+    setSubmitError(null);
+    setSelectedFile(file);
+  };
+
+  const clearSelectedFile = () => {
+    if (isUploading) return;
+    setSelectedFile(null);
+    setFileError(null);
+    setSubmitError(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submittingRef.current || isUploading) {
+      return;
+    }
+
+    if (!selectedFile) {
+      setFileError("Please select a document from your device first.");
+      return;
+    }
+
+    if (isFamilyAccount && !selectedOwnerId) {
+      setSubmitError(
+        "Please select which family member this document belongs to."
+      );
+      return;
+    }
+
+    const finalName = resolveDisplayName(customName, selectedFile.name);
+
+    if (isPreviewMode) {
+      toast.info(
+        `Preview mode: "${finalName}" passed validation (${formatFileSize(selectedFile.size)}). Connect Supabase credentials in .env.local to upload live documents.`
+      );
+      return;
+    }
+
+    submittingRef.current = true;
+    setIsUploading(true);
+    setUploadProgress(0);
+    setSubmitError(null);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+      if (customName.trim()) {
+        formData.append("displayName", customName.trim());
+      }
+      if (isFamilyAccount) {
+        formData.append("ownerProfileId", selectedOwnerId);
+      }
+
+      const { status, data } = await sendUploadRequest(formData, (pct) => {
+        setUploadProgress(pct);
+      });
+
+      if (status < 200 || status >= 300 || !data.document) {
+        const message =
+          data.error ?? "Unable to upload. Please try again.";
+        setSubmitError(message);
+        toast.error(message);
+        return;
+      }
+
+      setUploadProgress(100);
+      toast.success("Document uploaded successfully.");
+      router.push(backHref);
+      router.refresh();
+    } catch {
+      const offline =
+        typeof navigator !== "undefined" && navigator.onLine === false;
+      const message = offline
+        ? "Internet connection unavailable. Please reconnect and try again."
+        : "Unable to upload. Please check your connection and try again.";
+      setSubmitError(message);
+      toast.error(message);
+    } finally {
+      submittingRef.current = false;
+      setIsUploading(false);
+    }
+  };
+
+  const selectedOwnerName =
+    familyMembers.find((m) => m.id === selectedOwnerId)?.full_name ??
+    "Family Member";
+
+  return (
+    <Card className="rounded-2xl border-slate-200/90 bg-white shadow-xs">
+      <CardHeader className="space-y-1.5 pb-2">
+        <CardTitle className="text-xl sm:text-2xl font-semibold text-slate-900">
+          Upload a Document
+        </CardTitle>
+        <p className="text-sm sm:text-base text-slate-600">
+          Files are stored in their exact original quality and never compressed or
+          changed.
+        </p>
+      </CardHeader>
+
+      <CardContent className="pt-4">
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {submitError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800"
+            >
+              <AlertCircle className="mt-0.5 size-4 shrink-0 text-red-600" />
+              <span>{submitError}</span>
+            </div>
+          )}
+
+          {/* Step 1: Choose File */}
+          <div className="space-y-2">
+            <Label className="text-base font-medium text-slate-900">
+              1. Choose a file from your device
+            </Label>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={SUPPORTED_ACCEPT_ATTRIBUTE}
+              disabled={isUploading}
+              onChange={(e) => handleFileSelection(e.target.files?.[0] ?? null)}
+              className="sr-only"
+              id="document-file-input"
+            />
+
+            {!selectedFile ? (
+              <label
+                htmlFor="document-file-input"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (!isUploading) setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragging(false);
+                  handleFileSelection(e.dataTransfer.files?.[0] ?? null);
+                }}
+                className={cn(
+                  "flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors",
+                  isDragging
+                    ? "border-blue-500 bg-blue-50"
+                    : "border-blue-200 bg-blue-50/40 hover:border-blue-400 hover:bg-blue-50/70"
+                )}
+              >
+                <span className="mb-3 inline-flex size-14 items-center justify-center rounded-2xl bg-blue-100 text-blue-600">
+                  <FileUp className="size-7" aria-hidden="true" />
+                </span>
+                <span className="text-base sm:text-lg font-semibold text-slate-900">
+                  Tap here to select a document
+                </span>
+                <span className="mt-1 text-sm text-slate-600">
+                  or drag and drop a file on desktop
+                </span>
+                <span className="mt-3 rounded-full bg-white px-3.5 py-1 text-xs font-medium text-slate-600 border border-slate-200">
+                  PDF, JPG, JPEG, PNG, DOC, DOCX, XLS, XLSX · Up to{" "}
+                  {MAX_FILE_SIZE_LABEL}
+                </span>
+              </label>
+            ) : (
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
+                    <CheckCircle2 className="size-6" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-base font-semibold text-slate-900">
+                      {selectedFile.name}
+                    </p>
+                    <p className="text-sm text-slate-600">
+                      {formatFileSize(selectedFile.size)} · Ready to save
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  disabled={isUploading}
+                  onClick={clearSelectedFile}
+                  aria-label="Remove selected file"
+                  className="size-10 shrink-0 rounded-xl text-slate-500 hover:text-slate-900"
+                >
+                  <X className="size-5" />
+                </Button>
+              </div>
+            )}
+
+            {fileError && (
+              <p className="text-sm font-medium text-red-600" role="alert">
+                {fileError}
+              </p>
+            )}
+          </div>
+
+          {/* Step 2: Optional Document Name */}
+          <div className="space-y-2">
+            <Label
+              htmlFor="document-name-input"
+              className="text-base font-medium text-slate-900"
+            >
+              2. Document name{" "}
+              <span className="font-normal text-slate-500">(optional)</span>
+            </Label>
+            <Input
+              id="document-name-input"
+              type="text"
+              value={customName}
+              disabled={isUploading}
+              onChange={(e) => setCustomName(e.target.value)}
+              placeholder={
+                selectedFile
+                  ? `Leave blank to use "${selectedFile.name}"`
+                  : "e.g., Dad Passport 2026"
+              }
+              maxLength={160}
+              className="h-12 rounded-xl border-slate-200 text-base"
+            />
+            <p className="text-sm text-slate-500">
+              If left blank, the original filename will be used automatically.
+            </p>
+          </div>
+
+          {/* Step 3: Family Member Owner */}
+          <div className="space-y-2">
+            <Label className="text-base font-medium text-slate-900">
+              {isFamilyAccount
+                ? "3. Who does this document belong to?"
+                : "3. Document ownership"}
+            </Label>
+
+            {isFamilyAccount ? (
+              <Select
+                value={selectedOwnerId}
+                disabled={isUploading}
+                onValueChange={(value) => {
+                  if (value) setSelectedOwnerId(value);
+                }}
+              >
+                <SelectTrigger className="h-12 w-full rounded-xl border-slate-200 bg-white px-3.5 text-base">
+                  <SelectValue placeholder="Select a family member">
+                    {selectedOwnerName}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent className="rounded-xl">
+                  {familyMembers.map((member) => (
+                    <SelectItem
+                      key={member.id}
+                      value={member.id}
+                      className="py-2.5 text-base"
+                    >
+                      {member.full_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm sm:text-base text-slate-700">
+                <Lock className="size-4 shrink-0 text-blue-600" aria-hidden="true" />
+                <span>
+                  Saved privately to{" "}
+                  <strong className="font-semibold text-slate-900">
+                    {profile.full_name}&apos;s
+                  </strong>{" "}
+                  personal vault.
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Upload Progress Bar */}
+          {isUploading && (
+            <div className="space-y-2 rounded-2xl border border-blue-100 bg-blue-50/60 p-4">
+              <div className="flex items-center justify-between text-sm font-medium text-blue-900">
+                <span>Uploading safely to your vault...</span>
+                <span>{uploadProgress}%</span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Upload progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={uploadProgress}
+                className="h-2.5 w-full overflow-hidden rounded-full bg-blue-100"
+              >
+                <div
+                  className="h-full rounded-full bg-blue-600 transition-all duration-150"
+                  style={{ width: `${uploadProgress}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Save & Cancel */}
+          <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
+            <Link
+              href={backHref}
+              aria-disabled={isUploading}
+              onClick={(e) => {
+                if (isUploading) e.preventDefault();
+              }}
+              className={cn(
+                buttonVariants({ variant: "outline", size: "lg" }),
+                "h-12 rounded-xl px-6 text-base font-medium",
+                isUploading && "pointer-events-none opacity-50"
+              )}
+            >
+              Cancel
+            </Link>
+
+            <Button
+              type="submit"
+              size="lg"
+              disabled={isUploading}
+              className="h-12 rounded-xl px-8 text-base font-semibold shadow-xs"
+            >
+              {isUploading ? (
+                <>
+                  <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+                  <span>Uploading...</span>
+                </>
+              ) : (
+                <>
+                  <Upload className="size-5" aria-hidden="true" />
+                  <span>Save Document</span>
+                </>
+              )}
+            </Button>
+          </div>
+
+          <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs sm:text-sm text-slate-600">
+            <ShieldCheck className="size-4 shrink-0 text-blue-600" aria-hidden="true" />
+            <span>
+              Original file bytes, filename, and quality are always preserved
+              untouched.
+            </span>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}

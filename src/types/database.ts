@@ -1,0 +1,54 @@
+export type UserRole = "individual" | "family";
+
+export type SupportedExtension =
+  | "pdf"
+  | "jpg"
+  | "jpeg"
+  | "png"
+  | "doc"
+  | "docx"
+  | "xls"
+  | "xlsx";
+
+export type FileCategoryFilter = "all" | "pdf" | "image" | "word" | "excel";
+
+export interface FamilyRecord {
+  id: string;
+  name: string;
+  created_at: string;
+}
+
+export interface ProfileRecord {
+  id: string;
+  auth_user_id: string;
+  family_id: string;
+  full_name: string;
+  role: UserRole;
+  created_at: string;
+}
+
+export interface DocumentRecord {
+  id: string;
+  family_id: string;
+  owner_profile_id: string;
+  uploaded_by: string;
+  original_filename: string;
+  display_name: string;
+  storage_path: string;
+  mime_type: string;
+  file_size: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DocumentWithOwner extends DocumentRecord {
+  owner_name: string;
+}
+
+export interface SignedDocumentUrlResponse {
+  url: string;
+  expiresAt: number;
+  ttlSeconds: number;
+  filename: string;
+  mimeType: string;
+}

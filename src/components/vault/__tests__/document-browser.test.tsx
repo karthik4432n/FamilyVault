@@ -1,0 +1,412 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mockRefresh = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    refresh: mockRefresh,
+  }),
+}));
+
+import { DocumentBrowser } from "@/components/vault/document-browser";
+import { getPreviewWorkspaceState } from "@/lib/preview-data";
+import { clearSignedUrlCache } from "@/lib/signed-url-client";
+
+describe("DocumentBrowser", () => {
+  beforeEach(() => {
+    clearSignedUrlCache();
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+  it("hides family member filters and member badges for individual accounts and exposes Delete", () => {
+    const state = getPreviewWorkspaceState("individual");
+
+    render(
+      <DocumentBrowser
+        documents={state.documents}
+        viewerRole="individual"
+        familyMembers={state.familyMembers}
+        isPreviewMode={true}
+      />
+    );
+
+    expect(
+      screen.queryByRole("group", { name: /filter by family member/i })
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Dad Passport Renewal 2026")).toBeInTheDocument();
+    expect(screen.queryByText("Mom Health Insurance Card")).not.toBeInTheDocument();
+
+    // Open More options on the first card and confirm Delete is available
+    const moreBtn = screen.getByRole("button", {
+      name: /more options for dad passport renewal 2026/i,
+    });
+    fireEvent.click(moreBtn);
+    expect(screen.getByText("Delete")).toBeInTheDocument();
+  });
+
+  it("shows family member filters and badges for common family accounts and hides Delete", () => {
+    const state = getPreviewWorkspaceState("family");
+
+    render(
+      <DocumentBrowser
+        documents={state.documents}
+        viewerRole="family"
+        familyMembers={state.familyMembers}
+        isPreviewMode={true}
+      />
+    );
+
+    expect(
+      screen.getByRole("group", { name: /filter by family member/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Dad Passport Renewal 2026")).toBeInTheDocument();
+    expect(screen.getByText("Mom Health Insurance Card")).toBeInTheDocument();
+
+    // Open More options on a card and confirm Delete is NOT present
+    const moreBtn = screen.getByRole("button", {
+      name: /more options for dad passport renewal 2026/i,
+    });
+    fireEvent.click(moreBtn);
+    expect(screen.getByText("Rename")).toBeInTheDocument();
+    expect(screen.queryByText("Delete")).not.toBeInTheDocument();
+  });
+
+  it("filters documents by search query and file type and shows clear empty state", () => {
+    const state = getPreviewWorkspaceState("family");
+
+    render(
+      <DocumentBrowser
+        documents={state.documents}
+        viewerRole="family"
+        familyMembers={state.familyMembers}
+        isPreviewMode={true}
+      />
+    );
+
+    const searchInput = screen.getByLabelText("Search documents");
+    fireEvent.change(searchInput, { target: { value: "Transcript" } });
+
+    expect(screen.getByText("Karthik Degree Transcript")).toBeInTheDocument();
+    expect(screen.queryByText("Dad Passport Renewal 2026")).not.toBeInTheDocument();
+
+    fireEvent.change(searchInput, { target: { value: "nonexistent-doc-xyz" } });
+    expect(screen.getByText("No documents found")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /show all documents/i }));
+    expect(screen.getByText("Dad Passport Renewal 2026")).toBeInTheDocument();
+  });
+
+  it("requests signed download URL in live mode and preserves original filename", async () => {
+    const state = getPreviewWorkspaceState("individual");
+    const pdfOnly = [state.documents[0]];
+
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        url: "https://signed.example/download-passport",
+        expiresAt: Date.now() + 60_000,
+        ttlSeconds: 60,
+        filename: pdfOnly[0].original_filename,
+        mimeType: pdfOnly[0].mime_type,
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    render(
+      <DocumentBrowser
+        documents={pdfOnly}
+        viewerRole="individual"
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^download$/i }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        `/api/documents/${pdfOnly[0].id}/signed-url`,
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ mode: "download" }),
+        })
+      );
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("loads signed preview URL and automatically renews it before expiration", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
+
+    const state = getPreviewWorkspaceState("individual");
+    const pdfOnly = [state.documents[0]];
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          url: "https://signed.example/preview-1",
+          expiresAt: Date.now() + 60_000,
+          ttlSeconds: 60,
+          filename: pdfOnly[0].original_filename,
+          mimeType: pdfOnly[0].mime_type,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          url: "https://signed.example/preview-2",
+          expiresAt: Date.now() + 120_000,
+          ttlSeconds: 60,
+          filename: pdfOnly[0].original_filename,
+          mimeType: pdfOnly[0].mime_type,
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <DocumentBrowser
+        documents={pdfOnly}
+        viewerRole="individual"
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^preview$/i }));
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const iframe = screen.getByTitle(pdfOnly[0].display_name);
+    expect(iframe).toHaveAttribute("src", "https://signed.example/preview-1");
+
+    // Advance timer to 45s renewal threshold
+    await act(async () => {
+      vi.advanceTimersByTime(45_000);
+      await Promise.resolve();
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByTitle(pdfOnly[0].display_name)).toHaveAttribute(
+      "src",
+      "https://signed.example/preview-2"
+    );
+  });
+
+  it("shows fallback download view without calling preview signed-url for DOCX files", () => {
+    const state = getPreviewWorkspaceState("family");
+    const docxOnly = state.documents.filter((d) =>
+      d.original_filename.endsWith(".docx")
+    );
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <DocumentBrowser
+        documents={docxOnly}
+        viewerRole="family"
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^preview$/i }));
+
+    expect(
+      screen.getByText(/in-browser preview is available for pdf and image files/i)
+    ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("supports searching by original filename and family member name in common account", () => {
+    const state = getPreviewWorkspaceState("family");
+
+    render(
+      <DocumentBrowser
+        documents={state.documents}
+        viewerRole="family"
+        familyMembers={state.familyMembers}
+        isPreviewMode={true}
+      />
+    );
+
+    const searchInput = screen.getByLabelText("Search documents");
+
+    // Search by original filename when display_name is different
+    fireEvent.change(searchInput, { target: { value: "Car_Registration_RC" } });
+    expect(screen.getByText("Family Car Registration")).toBeInTheDocument();
+    expect(screen.queryByText("Karthik Degree Transcript")).not.toBeInTheDocument();
+
+    // Search by family member name
+    fireEvent.change(searchInput, { target: { value: "Karthik" } });
+    expect(screen.getByText("Karthik Degree Transcript")).toBeInTheDocument();
+    expect(screen.queryByText("Family Car Registration")).not.toBeInTheDocument();
+  });
+
+  it("renames a document in live mode and updates UI immediately", async () => {
+    const state = getPreviewWorkspaceState("individual");
+    const pdfOnly = [state.documents[0]];
+
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        document: {
+          ...pdfOnly[0],
+          display_name: "Dad New Passport 2027",
+          updated_at: "2026-12-01T15:00:00Z",
+        },
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <DocumentBrowser
+        documents={pdfOnly}
+        viewerRole="individual"
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /more options for dad passport renewal 2026/i,
+      })
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+
+    const input = screen.getByLabelText("Document Name");
+    fireEvent.change(input, { target: { value: "Dad New Passport 2027" } });
+    fireEvent.click(screen.getByRole("button", { name: /save name/i }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        `/api/documents/${pdfOnly[0].id}`,
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ displayName: "Dad New Passport 2027" }),
+        })
+      );
+      expect(screen.getByText("Dad New Passport 2027")).toBeInTheDocument();
+      expect(mockRefresh).toHaveBeenCalled();
+    });
+  });
+
+  it("shows error and keeps existing name when rename fails on the server", async () => {
+    const state = getPreviewWorkspaceState("individual");
+    const pdfOnly = [state.documents[0]];
+
+    const fetchMock = vi.fn(async () => ({
+      ok: false,
+      json: async () => ({
+        error: "Unable to rename document. Please try again.",
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <DocumentBrowser
+        documents={pdfOnly}
+        viewerRole="individual"
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /more options for dad passport renewal 2026/i,
+      })
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+
+    fireEvent.change(screen.getByLabelText("Document Name"), {
+      target: { value: "Attempted Name" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /save name/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /unable to rename document/i
+    );
+    expect(screen.getByText("Dad Passport Renewal 2026")).toBeInTheDocument();
+  });
+
+  it("confirms and deletes a document in live mode for individual accounts", async () => {
+    const state = getPreviewWorkspaceState("individual");
+    const pdfOnly = [state.documents[0]];
+
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        deletedId: pdfOnly[0].id,
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <DocumentBrowser
+        documents={pdfOnly}
+        viewerRole="individual"
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /more options for dad passport renewal 2026/i,
+      })
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+
+    expect(screen.getByText(/delete document\?/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /delete document/i }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        `/api/documents/${pdfOnly[0].id}`,
+        expect.objectContaining({ method: "DELETE" })
+      );
+      expect(
+        screen.queryByText("Dad Passport Renewal 2026")
+      ).not.toBeInTheDocument();
+      expect(screen.getByText(/no documents uploaded yet/i)).toBeInTheDocument();
+      expect(mockRefresh).toHaveBeenCalled();
+    });
+  });
+
+  it("hides Delete option in live mode for common family accounts", () => {
+    const state = getPreviewWorkspaceState("family");
+    const pdfOnly = [state.documents[0]];
+
+    render(
+      <DocumentBrowser
+        documents={pdfOnly}
+        viewerRole="family"
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /more options for dad passport renewal 2026/i,
+      })
+    );
+    expect(screen.getByRole("menuitem", { name: "Rename" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: "Delete" })
+    ).not.toBeInTheDocument();
+  });
+});
