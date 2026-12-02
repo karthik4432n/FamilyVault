@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { Download, Loader2, RefreshCw } from "lucide-react";
 import { DocumentIcon } from "@/components/vault/document-icon";
 import {
@@ -179,10 +180,16 @@ export function DocumentPreviewDialog({
                     className="h-[60vh] w-full bg-white"
                   />
                 ) : (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
+                  <Image
                     src={previewUrl}
                     alt={document.display_name}
+                    width={1200}
+                    height={900}
+                    sizes="(max-width: 768px) 92vw, 672px"
+                    unoptimized={
+                      previewUrl.startsWith("blob:") ||
+                      previewUrl.startsWith("data:")
+                    }
                     onError={handleMediaError}
                     className="max-h-[60vh] w-auto object-contain"
                   />

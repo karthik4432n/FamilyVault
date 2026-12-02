@@ -13,7 +13,11 @@ interface ProfilePageProps {
 
 export default async function ProfilePage({ searchParams }: ProfilePageProps) {
   const resolvedSearchParams = await searchParams;
-  const state = await getWorkspaceViewState(resolvedSearchParams);
+  const state = await getWorkspaceViewState(resolvedSearchParams, {
+    includeDocuments: false,
+    includeMembers: false,
+    includeThumbnails: false,
+  });
   const isFamily = state.profile.role === "family";
   const viewSuffix = state.isPreviewMode
     ? `?view=${isFamily ? "family" : "individual"}`

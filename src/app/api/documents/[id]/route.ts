@@ -30,8 +30,9 @@ export async function GET(_request: Request, context: RouteContext) {
 
   try {
     const { id } = await context.params;
-    const { profile } = await requireAuthenticatedApiContext();
-    const supabase = await createSupabaseServerClient();
+    const authCtx = await requireAuthenticatedApiContext();
+    const { profile } = authCtx;
+    const supabase = authCtx.supabase ?? (await createSupabaseServerClient());
 
     const doc = await authorizeDocumentAction({
       supabase,
@@ -60,8 +61,9 @@ export async function PATCH(request: Request, context: RouteContext) {
   try {
     assertSameOrigin(request);
     const { id } = await context.params;
-    const { profile } = await requireAuthenticatedApiContext();
-    const supabase = await createSupabaseServerClient();
+    const authCtx = await requireAuthenticatedApiContext();
+    const { profile } = authCtx;
+    const supabase = authCtx.supabase ?? (await createSupabaseServerClient());
 
     let body: unknown;
     try {
@@ -134,8 +136,9 @@ export async function DELETE(request: Request, context: RouteContext) {
   try {
     assertSameOrigin(request);
     const { id } = await context.params;
-    const { profile } = await requireAuthenticatedApiContext();
-    const supabase = await createSupabaseServerClient();
+    const authCtx = await requireAuthenticatedApiContext();
+    const { profile } = authCtx;
+    const supabase = authCtx.supabase ?? (await createSupabaseServerClient());
 
     // Enforces individual-only delete policy before touching DB or Storage
     const doc = await authorizeDocumentAction({

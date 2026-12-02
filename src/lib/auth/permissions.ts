@@ -250,7 +250,28 @@ export async function listAuthorizedDocuments(params: {
     );
   }
 
-  const accessibleMembers = await getAccessibleFamilyMembers(actor);
+  let dbQuery = supabase
+    .from("documents")
+    .select(
+      "id, family_id, owner_profile_id, uploaded_by, original_filename, display_name, storage_path, mime_type, file_size, is_shared_with_family, created_at, updated_at"
+    )
+    .eq("family_id", actor.family_id);
+
+  if (actor.role === "family" && ownerProfileId) {
+    if (ownerProfileId === ALL_FAMILY_OWNER_OPTION) {
+      dbQuery = dbQuery.eq("is_shared_with_family", true);
+    } else {
+      dbQuery = dbQuery.eq("owner_profile_id", ownerProfileId);
+    }
+  }
+
+  const orderedQuery = dbQuery.order("created_at", { ascending: false });
+
+  const [accessibleMembers, { data: rows, error }] = await Promise.all([
+    getAccessibleFamilyMembers(actor, supabase),
+    orderedQuery,
+  ]);
+
   const memberNameById = new Map<string, string>();
   for (const member of accessibleMembers) {
     memberNameById.set(member.id, member.full_name);
@@ -271,23 +292,6 @@ export async function listAuthorizedDocuments(params: {
     );
   }
 
-  let dbQuery = supabase
-    .from("documents")
-    .select(
-      "id, family_id, owner_profile_id, uploaded_by, original_filename, display_name, storage_path, mime_type, file_size, is_shared_with_family, created_at, updated_at"
-    )
-    .eq("family_id", actor.family_id)
-    .order("created_at", { ascending: false });
-
-  if (actor.role === "family" && ownerProfileId) {
-    if (ownerProfileId === ALL_FAMILY_OWNER_OPTION) {
-      dbQuery = dbQuery.eq("is_shared_with_family", true);
-    } else {
-      dbQuery = dbQuery.eq("owner_profile_id", ownerProfileId);
-    }
-  }
-
-  const { data: rows, error } = await dbQuery;
   if (error) {
     throw new Error("Failed to load documents.");
   }

@@ -69,8 +69,9 @@ export async function GET(request: Request) {
   }
 
   try {
-    const { profile } = await requireAuthenticatedApiContext();
-    const supabase = await createSupabaseServerClient();
+    const authCtx = await requireAuthenticatedApiContext();
+    const { profile } = authCtx;
+    const supabase = authCtx.supabase ?? (await createSupabaseServerClient());
     const url = new URL(request.url);
 
     const query = url.searchParams.get("query") ?? "";
@@ -102,8 +103,9 @@ export async function POST(request: Request) {
 
   try {
     assertSameOrigin(request);
-    const { profile } = await requireAuthenticatedApiContext();
-    const supabase = await createSupabaseServerClient();
+    const authCtx = await requireAuthenticatedApiContext();
+    const { profile } = authCtx;
+    const supabase = authCtx.supabase ?? (await createSupabaseServerClient());
 
     let formData: FormData;
     try {

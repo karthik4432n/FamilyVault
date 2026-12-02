@@ -3,10 +3,14 @@
 import {
   SIGNED_URL_RENEW_BUFFER_SECONDS,
 } from "@/lib/constants";
-import type { SignedDocumentUrlResponse } from "@/types/database";
+import type {
+  BatchSignedUrlsResponse,
+  SignedDocumentUrlResponse,
+} from "@/types/database";
 
 export type SignedUrlMode = "preview" | "download";
 
+const BATCH_REQUEST_LIMIT = 50;
 const signedUrlCache = new Map<string, SignedDocumentUrlResponse>();
 const inFlightRequests = new Map<string, Promise<SignedDocumentUrlResponse>>();
 
@@ -113,6 +117,97 @@ export async function getFreshSignedDocumentUrl(
 
   inFlightRequests.set(key, requestPromise);
   return requestPromise;
+}
+
+export function seedBatchPreviewUrls(
+  entries?: Record<string, SignedDocumentUrlResponse>
+): void {
+  if (!entries) {
+    return;
+  }
+
+  for (const [documentId, entry] of Object.entries(entries)) {
+    if (entry && entry.url && isSignedUrlFresh(entry)) {
+      signedUrlCache.set(cacheKey(documentId, "preview"), entry);
+    }
+  }
+}
+
+export function getCachedPreviewUrl(
+  documentId: string,
+  nowMs: number = Date.now()
+): string | null {
+  const cached = signedUrlCache.get(cacheKey(documentId, "preview"));
+  if (cached && isSignedUrlFresh(cached, nowMs)) {
+    return cached.url;
+  }
+  return null;
+}
+
+/**
+ * Fetches preview signed URLs for multiple documents in batched API calls,
+ * reusing fresh cached entries and deduplicating in-flight requests.
+ */
+export async function getBatchPreviewSignedUrls(
+  documentIds: readonly string[]
+): Promise<Record<string, SignedDocumentUrlResponse>> {
+  const result: Record<string, SignedDocumentUrlResponse> = {};
+  const missingIds: string[] = [];
+  const seen = new Set<string>();
+
+  for (const documentId of documentIds) {
+    if (!documentId || seen.has(documentId)) {
+      continue;
+    }
+    seen.add(documentId);
+
+    const cached = signedUrlCache.get(cacheKey(documentId, "preview"));
+    if (cached && isSignedUrlFresh(cached)) {
+      result[documentId] = cached;
+    } else {
+      missingIds.push(documentId);
+    }
+  }
+
+  if (missingIds.length === 0) {
+    return result;
+  }
+
+  const chunks: string[][] = [];
+  for (let i = 0; i < missingIds.length; i += BATCH_REQUEST_LIMIT) {
+    chunks.push(missingIds.slice(i, i + BATCH_REQUEST_LIMIT));
+  }
+
+  const chunkPromises = chunks.map(async (chunkIds) => {
+    const response = await fetch("/api/documents/signed-urls", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ documentIds: chunkIds, mode: "preview" }),
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      throw new Error("Unable to load preview thumbnails.");
+    }
+
+    const payload = (await response
+      .json()
+      .catch(() => ({}))) as Partial<BatchSignedUrlsResponse>;
+
+    return payload.urls ?? {};
+  });
+
+  const resolvedChunks = await Promise.all(chunkPromises);
+  for (const chunkUrls of resolvedChunks) {
+    for (const [docId, entry] of Object.entries(chunkUrls)) {
+      if (entry && entry.url && entry.expiresAt) {
+        signedUrlCache.set(cacheKey(docId, "preview"), entry);
+        result[docId] = entry;
+      }
+    }
+  }
+
+  return result;
 }
 
 /**

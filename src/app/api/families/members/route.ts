@@ -16,8 +16,8 @@ export async function GET() {
   }
 
   try {
-    const { profile } = await requireAuthenticatedApiContext();
-    const members = await getAccessibleFamilyMembers(profile);
+    const { profile, supabase } = await requireAuthenticatedApiContext();
+    const members = await getAccessibleFamilyMembers(profile, supabase);
 
     return NextResponse.json(
       {

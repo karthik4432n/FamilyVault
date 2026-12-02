@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearSignedUrlCache,
   computeRenewalDelayMs,
+  getBatchPreviewSignedUrls,
+  getCachedPreviewUrl,
   getFreshSignedDocumentUrl,
   isSignedUrlFresh,
+  seedBatchPreviewUrls,
 } from "@/lib/signed-url-client";
 
 describe("Signed URL client cache & automatic renewal", () => {
@@ -90,5 +93,64 @@ describe("Signed URL client cache & automatic renewal", () => {
     expect(isSignedUrlFresh({ expiresAt: now + 10_000 }, now)).toBe(false);
     expect(computeRenewalDelayMs(now + 60_000, now)).toBe(45_000);
     expect(computeRenewalDelayMs(now + 5_000, now)).toBe(5_000);
+  });
+
+  it("batches uncached preview URLs into one request and reuses seeded entries", async () => {
+    const now = Date.now();
+    seedBatchPreviewUrls({
+      "doc-seeded": {
+        url: "https://project.supabase.co/storage/v1/object/sign/seeded.png?token=abc",
+        expiresAt: now + 60_000,
+        ttlSeconds: 60,
+        filename: "seeded.png",
+        mimeType: "image/png",
+      },
+    });
+
+    expect(getCachedPreviewUrl("doc-seeded")).toContain("seeded.png");
+
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        urls: {
+          "doc-a": {
+            url: "https://project.supabase.co/storage/v1/object/sign/a.png?token=1",
+            expiresAt: now + 60_000,
+            ttlSeconds: 60,
+            filename: "a.png",
+            mimeType: "image/png",
+          },
+          "doc-b": {
+            url: "https://project.supabase.co/storage/v1/object/sign/b.jpg?token=2",
+            expiresAt: now + 60_000,
+            ttlSeconds: 60,
+            filename: "b.jpg",
+            mimeType: "image/jpeg",
+          },
+        },
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const urls = await getBatchPreviewSignedUrls([
+      "doc-seeded",
+      "doc-a",
+      "doc-b",
+      "doc-a",
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/documents/signed-urls",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          documentIds: ["doc-a", "doc-b"],
+          mode: "preview",
+        }),
+      })
+    );
+    expect(Object.keys(urls)).toEqual(["doc-seeded", "doc-a", "doc-b"]);
+    expect(getCachedPreviewUrl("doc-a")).toContain("a.png");
   });
 });

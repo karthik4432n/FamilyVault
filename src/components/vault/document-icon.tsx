@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { File, FileSpreadsheet, FileText, Image as ImageIcon } from "lucide-react";
 import { getDocumentBadgeInfo } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -23,7 +24,11 @@ export function DocumentIcon({
   const boxClass = size === "lg" ? "size-16 rounded-2xl" : "size-12 rounded-xl";
   const iconClass = size === "lg" ? "size-8" : "size-6";
 
+  const boxPx = size === "lg" ? 64 : 48;
+
   if (kind === "image" && thumbnailUrl) {
+    const isLocalSrc =
+      thumbnailUrl.startsWith("blob:") || thumbnailUrl.startsWith("data:");
     return (
       <div
         className={cn(
@@ -32,11 +37,13 @@ export function DocumentIcon({
           className
         )}
       >
-        {/* Native img loads original signed image URL without server recompression */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <Image
           src={thumbnailUrl}
           alt={originalFilename}
+          width={boxPx}
+          height={boxPx}
+          sizes={`${boxPx}px`}
+          unoptimized={isLocalSrc}
           onError={onImageError}
           className="h-full w-full object-cover"
         />

@@ -69,6 +69,7 @@ export default async function DocumentsPage({
           currentProfileId={state.profile.id}
           familyMembers={state.familyMembers}
           isPreviewMode={state.isPreviewMode}
+          initialThumbnailUrls={state.initialThumbnailUrls}
           initialMemberFilter={validInitialMember}
           sectionTitle="Documents"
           uploadHref={`/upload${viewSuffix}`}

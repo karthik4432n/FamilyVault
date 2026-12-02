@@ -191,6 +191,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           currentProfileId={state.profile.id}
           familyMembers={state.familyMembers}
           isPreviewMode={state.isPreviewMode}
+          initialThumbnailUrls={state.initialThumbnailUrls}
           uploadHref={uploadHref}
         />
       </div>

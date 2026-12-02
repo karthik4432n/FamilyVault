@@ -2,6 +2,7 @@ import type {
   DocumentWithOwner,
   FamilyRecord,
   ProfileRecord,
+  SignedDocumentUrlResponse,
   UserRole,
 } from "@/types/database";
 
@@ -177,6 +178,7 @@ export interface WorkspaceViewState {
   profile: ProfileRecord;
   familyMembers: ProfileRecord[];
   documents: DocumentWithOwner[];
+  initialThumbnailUrls?: Record<string, SignedDocumentUrlResponse>;
 }
 
 export function resolvePreviewRole(viewParam?: string | string[]): UserRole {

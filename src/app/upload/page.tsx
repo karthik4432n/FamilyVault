@@ -10,7 +10,10 @@ interface UploadPageProps {
 
 export default async function UploadPage({ searchParams }: UploadPageProps) {
   const resolvedSearchParams = await searchParams;
-  const state = await getWorkspaceViewState(resolvedSearchParams);
+  const state = await getWorkspaceViewState(resolvedSearchParams, {
+    includeDocuments: false,
+    includeThumbnails: false,
+  });
   const isFamily = state.profile.role === "family";
   const viewSuffix = state.isPreviewMode
     ? `?view=${isFamily ? "family" : "individual"}`

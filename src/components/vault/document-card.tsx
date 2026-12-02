@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Download,
   Eye,
@@ -25,14 +25,13 @@ import {
   formatFileSize,
   getDocumentBadgeInfo,
 } from "@/lib/format";
-import { getFreshSignedDocumentUrl } from "@/lib/signed-url-client";
 import type { DocumentWithOwner, UserRole } from "@/types/database";
 
 interface DocumentCardProps {
   document: DocumentWithOwner;
   viewerRole: UserRole;
   currentProfileId?: string;
-  isPreviewMode?: boolean;
+  thumbnailUrl?: string | null;
   isDownloading?: boolean;
   onPreview: (doc: DocumentWithOwner) => void;
   onDownload: (doc: DocumentWithOwner) => void;
@@ -44,14 +43,14 @@ export function DocumentCard({
   document,
   viewerRole,
   currentProfileId,
-  isPreviewMode = false,
+  thumbnailUrl = null,
   isDownloading = false,
   onPreview,
   onDownload,
   onRename,
   onDelete,
 }: DocumentCardProps) {
-  const { label: typeLabel, kind } = getDocumentBadgeInfo(
+  const { label: typeLabel } = getDocumentBadgeInfo(
     document.mime_type,
     document.original_filename
   );
@@ -64,32 +63,16 @@ export function DocumentCard({
     document.display_name.trim().toLowerCase() !==
     document.original_filename.trim().toLowerCase();
 
-  const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (isPreviewMode || kind !== "image") {
-      return;
-    }
-
-    let cancelled = false;
-
-    getFreshSignedDocumentUrl(document.id, "preview")
-      .then((res) => {
-        if (!cancelled) {
-          setThumbnailUrl(res.url);
-        }
-      })
-      .catch(() => {
-        // Fallback gracefully to the recognizable image icon
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [document.id, isPreviewMode, kind]);
+  const [failedThumbnailUrl, setFailedThumbnailUrl] = useState<string | null>(
+    null
+  );
+  const effectiveThumbnailUrl =
+    thumbnailUrl && failedThumbnailUrl !== thumbnailUrl ? thumbnailUrl : null;
 
   const handleThumbnailError = () => {
-    setThumbnailUrl(null);
+    if (thumbnailUrl) {
+      setFailedThumbnailUrl(thumbnailUrl);
+    }
   };
 
   return (
@@ -104,7 +87,7 @@ export function DocumentCard({
           <DocumentIcon
             mimeType={document.mime_type}
             originalFilename={document.original_filename}
-            thumbnailUrl={thumbnailUrl}
+            thumbnailUrl={effectiveThumbnailUrl}
             onImageError={handleThumbnailError}
           />
         </button>

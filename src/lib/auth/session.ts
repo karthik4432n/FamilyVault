@@ -1,6 +1,6 @@
 import "server-only";
 import { redirect } from "next/navigation";
-import type { User } from "@supabase/supabase-js";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { sanitizeRedirectPath } from "@/lib/validation/auth";
 import type { FamilyRecord, ProfileRecord } from "@/types/database";
@@ -15,6 +15,7 @@ export type AuthContextResult =
       user: User;
       profile: ProfileRecord;
       family: FamilyRecord;
+      supabase: SupabaseClient;
     };
 
 export class UnauthorizedError extends Error {
@@ -67,6 +68,7 @@ export async function getAuthenticatedContext(): Promise<AuthContextResult> {
     user,
     profile,
     family,
+    supabase,
   };
 }
 
@@ -113,13 +115,14 @@ export async function requireAuthenticatedApiContext() {
  * receive all individual members within their family.
  */
 export async function getAccessibleFamilyMembers(
-  profile: ProfileRecord
+  profile: ProfileRecord,
+  existingSupabase?: SupabaseClient
 ): Promise<ProfileRecord[]> {
   if (profile.role === "individual") {
     return [profile];
   }
 
-  const supabase = await createSupabaseServerClient();
+  const supabase = existingSupabase ?? (await createSupabaseServerClient());
   const { data, error } = await supabase
     .from("profiles")
     .select("id, auth_user_id, family_id, full_name, role, created_at")

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FileSearch, FolderOpen, Search, Upload, X } from "lucide-react";
@@ -17,9 +17,13 @@ import {
   ALL_FAMILY_OWNER_OPTION,
   FILE_CATEGORY_LABELS,
 } from "@/lib/constants";
+import { getDocumentBadgeInfo } from "@/lib/format";
 import {
   clearSignedUrlCache,
+  getBatchPreviewSignedUrls,
+  getCachedPreviewUrl,
   getFreshSignedDocumentUrl,
+  seedBatchPreviewUrls,
   triggerSignedDownload,
 } from "@/lib/signed-url-client";
 import { cn } from "@/lib/utils";
@@ -28,6 +32,7 @@ import type {
   DocumentWithOwner,
   FileCategoryFilter,
   ProfileRecord,
+  SignedDocumentUrlResponse,
   UserRole,
 } from "@/types/database";
 
@@ -37,6 +42,7 @@ interface DocumentBrowserProps {
   currentProfileId?: string;
   familyMembers: ProfileRecord[];
   isPreviewMode: boolean;
+  initialThumbnailUrls?: Record<string, SignedDocumentUrlResponse>;
   initialMemberFilter?: string;
   sectionTitle?: string;
   maxItems?: number;
@@ -57,6 +63,7 @@ export function DocumentBrowser({
   currentProfileId,
   familyMembers,
   isPreviewMode,
+  initialThumbnailUrls,
   initialMemberFilter = "all",
   sectionTitle,
   maxItems,
@@ -66,11 +73,57 @@ export function DocumentBrowser({
   const [prevDocumentsProp, setPrevDocumentsProp] = useState(documents);
   const [localDocuments, setLocalDocuments] =
     useState<DocumentWithOwner[]>(documents);
+  const [batchThumbnailUrls, setBatchThumbnailUrls] = useState<
+    Record<string, string>
+  >({});
 
   if (documents !== prevDocumentsProp) {
     setPrevDocumentsProp(documents);
     setLocalDocuments(documents);
   }
+
+  useEffect(() => {
+    if (isPreviewMode) {
+      return;
+    }
+
+    seedBatchPreviewUrls(initialThumbnailUrls);
+
+    const missingImageIds = localDocuments
+      .filter(
+        (doc) =>
+          getDocumentBadgeInfo(doc.mime_type, doc.original_filename).kind ===
+            "image" &&
+          !initialThumbnailUrls?.[doc.id]?.url &&
+          !getCachedPreviewUrl(doc.id)
+      )
+      .map((doc) => doc.id);
+
+    if (missingImageIds.length === 0) {
+      return;
+    }
+
+    let cancelled = false;
+
+    getBatchPreviewSignedUrls(missingImageIds)
+      .then((urls) => {
+        if (cancelled) return;
+        const resolved: Record<string, string> = {};
+        for (const [docId, entry] of Object.entries(urls)) {
+          resolved[docId] = entry.url;
+        }
+        if (Object.keys(resolved).length > 0) {
+          setBatchThumbnailUrls((prev) => ({ ...prev, ...resolved }));
+        }
+      })
+      .catch(() => {
+        // Fallback gracefully to image type icons
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isPreviewMode, initialThumbnailUrls, localDocuments]);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [fileCategory, setFileCategory] = useState<FileCategoryFilter>("all");
@@ -474,7 +527,13 @@ export function DocumentBrowser({
               document={doc}
               viewerRole={viewerRole}
               currentProfileId={currentProfileId}
-              isPreviewMode={isPreviewMode}
+              thumbnailUrl={
+                isPreviewMode
+                  ? null
+                  : (batchThumbnailUrls[doc.id] ??
+                    initialThumbnailUrls?.[doc.id]?.url ??
+                    null)
+              }
               isDownloading={downloadingDocId === doc.id}
               onPreview={(selected) => setPreviewDoc(selected)}
               onDownload={(selected) => void handleDownload(selected)}

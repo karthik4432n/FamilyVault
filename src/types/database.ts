@@ -53,3 +53,7 @@ export interface SignedDocumentUrlResponse {
   filename: string;
   mimeType: string;
 }
+
+export interface BatchSignedUrlsResponse {
+  urls: Record<string, SignedDocumentUrlResponse>;
+}

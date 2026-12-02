@@ -2,6 +2,32 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV === "development";
 
+const supabaseHostname = (() => {
+  try {
+    const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+    return rawUrl ? new URL(rawUrl).hostname : null;
+  } catch {
+    return null;
+  }
+})();
+
+const remotePatterns = [
+  {
+    protocol: "https" as const,
+    hostname: "*.supabase.co",
+    pathname: "/storage/v1/object/sign/**",
+  },
+  ...(supabaseHostname && !supabaseHostname.endsWith(".supabase.co")
+    ? [
+        {
+          protocol: "https" as const,
+          hostname: supabaseHostname,
+          pathname: "/storage/v1/object/sign/**",
+        },
+      ]
+    : []),
+];
+
 const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
@@ -17,6 +43,11 @@ const contentSecurityPolicy = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  images: {
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 60,
+    remotePatterns,
+  },
   experimental: {
     proxyClientMaxBodySize: "26mb",
   },

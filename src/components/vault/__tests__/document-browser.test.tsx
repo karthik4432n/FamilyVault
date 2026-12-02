@@ -459,4 +459,88 @@ describe("DocumentBrowser", () => {
       })
     ).not.toBeInTheDocument();
   });
+
+  it("uses server-prefetched thumbnail URLs with Next Image optimization and zero client fetch calls", () => {
+    const state = getPreviewWorkspaceState("family");
+    const imageDocs = state.documents.filter((d) =>
+      d.mime_type.startsWith("image/")
+    );
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const initialThumbnailUrls = Object.fromEntries(
+      imageDocs.map((doc) => [
+        doc.id,
+        {
+          url: `https://project.supabase.co/storage/v1/object/sign/${doc.storage_path}?token=ssr`,
+          expiresAt: Date.now() + 60_000,
+          ttlSeconds: 60,
+          filename: doc.original_filename,
+          mimeType: doc.mime_type,
+        },
+      ])
+    );
+
+    render(
+      <DocumentBrowser
+        documents={imageDocs}
+        viewerRole="family"
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+        initialThumbnailUrls={initialThumbnailUrls}
+      />
+    );
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    const imgs = screen.getAllByRole("img");
+    expect(imgs.length).toBe(imageDocs.length);
+    for (const img of imgs) {
+      expect(img.getAttribute("src")).toContain("/_next/image");
+    }
+  });
+
+  it("batches missing live image thumbnails into a single signed-urls request", async () => {
+    const state = getPreviewWorkspaceState("family");
+    const imageDocs = state.documents.filter((d) =>
+      d.mime_type.startsWith("image/")
+    );
+
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        urls: Object.fromEntries(
+          imageDocs.map((doc) => [
+            doc.id,
+            {
+              url: `https://project.supabase.co/storage/v1/object/sign/${doc.storage_path}?token=batch`,
+              expiresAt: Date.now() + 60_000,
+              ttlSeconds: 60,
+              filename: doc.original_filename,
+              mimeType: doc.mime_type,
+            },
+          ])
+        ),
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <DocumentBrowser
+        documents={imageDocs}
+        viewerRole="family"
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+      />
+    );
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/documents/signed-urls",
+        expect.objectContaining({
+          method: "POST",
+        })
+      );
+    });
+  });
 });
