@@ -31,7 +31,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   }
 
   return (
-    <div className="relative min-h-screen flex flex-col items-center justify-center bg-slate-50 px-4 py-10 dark:bg-slate-950">
+    <div className="relative min-h-screen flex flex-col items-center justify-center bg-slate-50 px-4 py-10 dark:bg-[#242424]">
       <div className="absolute top-4 right-4">
         <ThemeToggle />
       </div>
@@ -39,17 +39,17 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center text-center space-y-2">
           <BrandLogo size="lg" />
-          <p className="text-base text-slate-600 dark:text-slate-400">
+          <p className="text-base text-slate-600 dark:text-zinc-400">
             Your Family&apos;s Documents, Always Within Reach.
           </p>
         </div>
 
-        <Card className="rounded-3xl border-slate-200/90 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <Card className="rounded-3xl border-slate-200/90 bg-white p-2 shadow-sm dark:border-[#2e2e2e] dark:bg-[#121212]">
           <CardHeader className="space-y-1 text-center">
-            <CardTitle className="text-xl font-semibold text-slate-900 dark:text-slate-100">
+            <CardTitle className="text-xl font-semibold text-slate-900 dark:text-white">
               Sign in to FamilyVault
             </CardTitle>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
+            <p className="text-sm text-slate-600 dark:text-zinc-400">
               Use your personal account or the shared family account.
             </p>
           </CardHeader>

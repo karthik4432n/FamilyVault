@@ -82,17 +82,17 @@ export function LoginForm({ isConfigured, nextPath = "/" }: LoginFormProps) {
   return (
     <div className="space-y-5">
       {!isConfigured && (
-        <div className="flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50/70 p-4 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-200">
+        <div className="flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50/70 p-4 text-sm text-blue-900 dark:border-blue-500/30 dark:bg-[#1a1a1a] dark:text-zinc-200">
           <Info className="mt-0.5 size-4 shrink-0 text-blue-600 dark:text-blue-400" />
           <div className="space-y-1">
-            <p className="font-medium">Supabase configuration required</p>
-            <p className="text-blue-800/90 dark:text-blue-300/90">
+            <p className="font-medium text-blue-950 dark:text-white">Supabase configuration required</p>
+            <p className="text-blue-800/90 dark:text-zinc-400">
               Add your Supabase credentials in{" "}
-              <code className="rounded bg-white px-1 py-0.5 text-xs dark:bg-slate-900">
+              <code className="rounded bg-white px-1 py-0.5 text-xs dark:bg-black dark:text-zinc-200">
                 .env.local
               </code>{" "}
               (see{" "}
-              <code className="rounded bg-white px-1 py-0.5 text-xs dark:bg-slate-900">
+              <code className="rounded bg-white px-1 py-0.5 text-xs dark:bg-black dark:text-zinc-200">
                 .env.local.example
               </code>
               ) to activate sign-in.
@@ -148,7 +148,7 @@ export function LoginForm({ isConfigured, nextPath = "/" }: LoginFormProps) {
               onClick={() => setShowPassword((prev) => !prev)}
               disabled={!isConfigured || isSubmitting}
               aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-[#1c1c1c] dark:hover:text-white"
             >
               {showPassword ? (
                 <EyeOff className="size-4" aria-hidden="true" />

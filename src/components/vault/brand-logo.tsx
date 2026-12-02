@@ -26,7 +26,7 @@ export function BrandLogo({ size = "md", className }: BrandLogoProps) {
       </span>
       <span
         className={cn(
-          "font-semibold tracking-tight text-slate-900 dark:text-slate-100",
+          "font-semibold tracking-tight text-slate-900 dark:text-white",
           textSize
         )}
       >

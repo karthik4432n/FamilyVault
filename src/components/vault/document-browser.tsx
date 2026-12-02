@@ -300,7 +300,7 @@ export function DocumentBrowser({
       {/* Search Bar */}
       <div className="relative">
         <Search
-          className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-slate-400"
+          className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-slate-400 dark:text-zinc-400"
           aria-hidden="true"
         />
         <Input
@@ -313,14 +313,14 @@ export function DocumentBrowser({
               : "Search by document name or filename..."
           }
           aria-label="Search documents"
-          className="h-12 rounded-2xl border-slate-200 bg-white pl-12 pr-11 text-base shadow-xs placeholder:text-slate-400 focus-visible:border-blue-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
+          className="h-12 rounded-2xl border-slate-200 bg-white pl-12 pr-11 text-base shadow-xs placeholder:text-slate-400 focus-visible:border-blue-500 dark:border-[#3a3a3a] dark:bg-black dark:text-white dark:placeholder:text-zinc-400"
         />
         {searchQuery && (
           <button
             type="button"
             onClick={() => setSearchQuery("")}
             aria-label="Clear search"
-            className="absolute top-1/2 right-3 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="absolute top-1/2 right-3 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-zinc-400 dark:hover:bg-[#1f1f1f] dark:hover:text-white"
           >
             <X className="size-4" />
           </button>
@@ -345,7 +345,7 @@ export function DocumentBrowser({
                   "h-9 rounded-full px-4 text-sm font-medium transition-colors",
                   active
                     ? "bg-blue-600 text-white shadow-xs"
-                    : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                    : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-[#3a3a3a] dark:bg-black dark:text-white dark:hover:bg-[#1a1a1a]"
                 )}
               >
                 {FILE_CATEGORY_LABELS[category]}
@@ -360,7 +360,7 @@ export function DocumentBrowser({
             role="group"
             aria-label="Filter by family member"
           >
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mr-1">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400 mr-1">
               Family Member:
             </span>
             <button
@@ -369,8 +369,8 @@ export function DocumentBrowser({
               className={cn(
                 "h-8 rounded-full px-3.5 text-sm font-medium transition-colors",
                 memberFilter === "all"
-                  ? "bg-blue-100 text-blue-800 border border-blue-200 dark:bg-blue-950 dark:text-blue-200 dark:border-blue-800"
-                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                  ? "bg-blue-100 text-blue-800 border border-blue-200 dark:bg-blue-600 dark:text-white dark:border-blue-600"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-[#3a3a3a] dark:bg-black dark:text-white dark:hover:bg-[#1a1a1a]"
               )}
             >
               All Family
@@ -381,8 +381,8 @@ export function DocumentBrowser({
               className={cn(
                 "h-8 rounded-full px-3.5 text-sm font-medium transition-colors",
                 memberFilter === ALL_FAMILY_OWNER_OPTION
-                  ? "bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:border-emerald-800"
-                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                  ? "bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-600 dark:text-white dark:border-emerald-600"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-[#3a3a3a] dark:bg-black dark:text-white dark:hover:bg-[#1a1a1a]"
               )}
             >
               Shared with All
@@ -397,8 +397,8 @@ export function DocumentBrowser({
                   className={cn(
                     "h-8 rounded-full px-3.5 text-sm font-medium transition-colors",
                     active
-                      ? "bg-blue-100 text-blue-800 border border-blue-200 dark:bg-blue-950 dark:text-blue-200 dark:border-blue-800"
-                      : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                      ? "bg-blue-100 text-blue-800 border border-blue-200 dark:bg-blue-600 dark:text-white dark:border-blue-600"
+                      : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-[#3a3a3a] dark:bg-black dark:text-white dark:hover:bg-[#1a1a1a]"
                   )}
                 >
                   {member.full_name}
@@ -411,11 +411,11 @@ export function DocumentBrowser({
 
       {/* Section Title & Count */}
       <div className="flex items-center justify-between gap-2 pt-1">
-        <h2 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-slate-100">
+        <h2 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-white">
           {sectionTitle ??
             (viewerRole === "family" ? "All Family Documents" : "My Documents")}
         </h2>
-        <span className="text-sm text-slate-500 dark:text-slate-400">
+        <span className="text-sm text-slate-500 dark:text-zinc-400">
           {filteredDocuments.length}{" "}
           {filteredDocuments.length === 1 ? "document" : "documents"}
         </span>
@@ -423,14 +423,14 @@ export function DocumentBrowser({
 
       {/* Document Cards or Empty States */}
       {localDocuments.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center dark:border-slate-700 dark:bg-slate-900">
-          <span className="mb-3 inline-flex size-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400">
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center dark:border-[#2e2e2e] dark:bg-[#121212]">
+          <span className="mb-3 inline-flex size-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-600/20 dark:text-blue-400">
             <FolderOpen className="size-7" aria-hidden="true" />
           </span>
-          <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
             No documents uploaded yet
           </h3>
-          <p className="mt-1 max-w-sm text-sm text-slate-600 dark:text-slate-400">
+          <p className="mt-1 max-w-sm text-sm text-slate-600 dark:text-zinc-400">
             Keep important IDs, receipts, certificates, and forms safe in one place.
           </p>
           <Link
@@ -445,14 +445,14 @@ export function DocumentBrowser({
           </Link>
         </div>
       ) : filteredDocuments.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center dark:border-slate-800 dark:bg-slate-900">
-          <span className="mb-3 inline-flex size-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center dark:border-[#2e2e2e] dark:bg-[#121212]">
+          <span className="mb-3 inline-flex size-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500 dark:bg-[#1f1f1f] dark:text-zinc-400">
             <FileSearch className="size-7" aria-hidden="true" />
           </span>
-          <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
             No documents found
           </h3>
-          <p className="mt-1 max-w-sm text-sm text-slate-600 dark:text-slate-400">
+          <p className="mt-1 max-w-sm text-sm text-slate-600 dark:text-zinc-400">
             Try a different search word or clear your active filters.
           </p>
           {hasActiveFilters && (

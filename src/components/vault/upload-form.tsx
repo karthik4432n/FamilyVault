@@ -225,12 +225,12 @@ export function UploadForm({
         "Select a family member");
 
   return (
-    <Card className="rounded-2xl border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
+    <Card className="rounded-2xl border-slate-200/90 bg-white shadow-xs dark:border-[#2e2e2e] dark:bg-[#121212]">
       <CardHeader className="space-y-1.5 pb-2">
-        <CardTitle className="text-xl sm:text-2xl font-semibold text-slate-900 dark:text-slate-100">
+        <CardTitle className="text-xl sm:text-2xl font-semibold text-slate-900 dark:text-white">
           Upload a Document
         </CardTitle>
-        <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400">
+        <p className="text-sm sm:text-base text-slate-600 dark:text-zinc-400">
           Files are stored in their exact original quality and never compressed or
           changed.
         </p>
@@ -250,7 +250,7 @@ export function UploadForm({
 
           {/* Step 1: Choose File */}
           <div className="space-y-2">
-            <Label className="text-base font-medium text-slate-900 dark:text-slate-100">
+            <Label className="text-base font-medium text-slate-900 dark:text-white">
               1. Choose a file from your device
             </Label>
 
@@ -280,35 +280,35 @@ export function UploadForm({
                 className={cn(
                   "flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors",
                   isDragging
-                    ? "border-blue-500 bg-blue-50 dark:bg-blue-950/70"
-                    : "border-blue-200 bg-blue-50/40 hover:border-blue-400 hover:bg-blue-50/70 dark:border-slate-700 dark:bg-slate-800/40 dark:hover:border-blue-500 dark:hover:bg-slate-800/70"
+                    ? "border-blue-500 bg-blue-50 dark:bg-blue-600/15"
+                    : "border-blue-200 bg-blue-50/40 hover:border-blue-400 hover:bg-blue-50/70 dark:border-[#3a3a3a] dark:bg-black dark:hover:border-blue-500 dark:hover:bg-[#181818]"
                 )}
               >
-                <span className="mb-3 inline-flex size-14 items-center justify-center rounded-2xl bg-blue-100 text-blue-600 dark:bg-blue-950 dark:text-blue-400">
+                <span className="mb-3 inline-flex size-14 items-center justify-center rounded-2xl bg-blue-100 text-blue-600 dark:bg-blue-600/20 dark:text-blue-400">
                   <FileUp className="size-7" aria-hidden="true" />
                 </span>
-                <span className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100">
+                <span className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
                   Tap here to select a document
                 </span>
-                <span className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                <span className="mt-1 text-sm text-slate-600 dark:text-zinc-400">
                   or drag and drop a file on desktop
                 </span>
-                <span className="mt-3 rounded-full bg-white px-3.5 py-1 text-xs font-medium text-slate-600 border border-slate-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                <span className="mt-3 rounded-full bg-white px-3.5 py-1 text-xs font-medium text-slate-600 border border-slate-200 dark:border-[#3a3a3a] dark:bg-[#141414] dark:text-zinc-300">
                   PDF, JPG, JPEG, PNG, DOC, DOCX, XLS, XLSX · Up to{" "}
                   {MAX_FILE_SIZE_LABEL}
                 </span>
               </label>
             ) : (
-              <div className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-4 dark:border-blue-900 dark:bg-blue-950/40">
+              <div className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-4 dark:border-blue-500/40 dark:bg-blue-600/15">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
                     <CheckCircle2 className="size-6" aria-hidden="true" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">
+                    <p className="truncate text-base font-semibold text-slate-900 dark:text-white">
                       {selectedFile.name}
                     </p>
-                    <p className="text-sm text-slate-600 dark:text-slate-400">
+                    <p className="text-sm text-slate-600 dark:text-zinc-400">
                       {formatFileSize(selectedFile.size)} · Ready to save
                     </p>
                   </div>
@@ -320,7 +320,7 @@ export function UploadForm({
                   disabled={isUploading}
                   onClick={clearSelectedFile}
                   aria-label="Remove selected file"
-                  className="size-10 shrink-0 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                  className="size-10 shrink-0 rounded-xl text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-[#1f1f1f] dark:hover:text-white"
                 >
                   <X className="size-5" />
                 </Button>
@@ -338,10 +338,10 @@ export function UploadForm({
           <div className="space-y-2">
             <Label
               htmlFor="document-name-input"
-              className="text-base font-medium text-slate-900 dark:text-slate-100"
+              className="text-base font-medium text-slate-900 dark:text-white"
             >
               2. Document name{" "}
-              <span className="font-normal text-slate-500 dark:text-slate-400">
+              <span className="font-normal text-slate-500 dark:text-zinc-400">
                 (optional)
               </span>
             </Label>
@@ -357,16 +357,16 @@ export function UploadForm({
                   : "e.g., Dad Passport 2026"
               }
               maxLength={160}
-              className="h-12 rounded-xl border-slate-200 text-base dark:border-slate-700 dark:bg-slate-950"
+              className="h-12 rounded-xl border-slate-200 text-base dark:border-[#3a3a3a] dark:bg-black dark:text-white dark:placeholder:text-zinc-400"
             />
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <p className="text-sm text-slate-500 dark:text-zinc-400">
               If left blank, the original filename will be used automatically.
             </p>
           </div>
 
           {/* Step 3: Family Member Owner / Sharing */}
           <div className="space-y-2">
-            <Label className="text-base font-medium text-slate-900 dark:text-slate-100">
+            <Label className="text-base font-medium text-slate-900 dark:text-white">
               {isFamilyAccount
                 ? "3. Who does this document belong to?"
                 : "3. Who can see this document?"}
@@ -381,7 +381,7 @@ export function UploadForm({
                     if (value) setSelectedOwnerId(value);
                   }}
                 >
-                  <SelectTrigger className="h-12 w-full rounded-xl border-slate-200 bg-white px-3.5 text-base dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100">
+                  <SelectTrigger className="h-12 w-full rounded-xl border-slate-200 bg-white px-3.5 text-base dark:border-[#3a3a3a] dark:bg-black dark:text-white">
                     <SelectValue placeholder="Select a family member">
                       {selectedOwnerLabel}
                     </SelectValue>
@@ -404,7 +404,7 @@ export function UploadForm({
                     ))}
                   </SelectContent>
                 </Select>
-                <p className="text-sm text-slate-500 dark:text-slate-400">
+                <p className="text-sm text-slate-500 dark:text-zinc-400">
                   Choose &ldquo;All Family Members&rdquo; so everyone can view and
                   download it, or pick one specific person.
                 </p>
@@ -424,8 +424,8 @@ export function UploadForm({
                   className={cn(
                     "flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition-colors",
                     !shareWithFamily
-                      ? "border-blue-500 bg-blue-50/70 text-blue-950 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-100"
-                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800"
+                      ? "border-blue-500 bg-blue-50/70 text-blue-950 dark:border-blue-500 dark:bg-blue-600/20 dark:text-white"
+                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-[#3a3a3a] dark:bg-black dark:text-zinc-300 dark:hover:bg-[#1a1a1a]"
                   )}
                 >
                   <Lock className="size-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
@@ -446,8 +446,8 @@ export function UploadForm({
                   className={cn(
                     "flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition-colors",
                     shareWithFamily
-                      ? "border-emerald-500 bg-emerald-50/70 text-emerald-950 dark:border-emerald-500 dark:bg-emerald-950/60 dark:text-emerald-100"
-                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800"
+                      ? "border-emerald-500 bg-emerald-50/70 text-emerald-950 dark:border-emerald-500 dark:bg-emerald-600/20 dark:text-white"
+                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-[#3a3a3a] dark:bg-black dark:text-zinc-300 dark:hover:bg-[#1a1a1a]"
                   )}
                 >
                   <Users className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
@@ -464,8 +464,8 @@ export function UploadForm({
 
           {/* Upload Progress Bar */}
           {isUploading && (
-            <div className="space-y-2 rounded-2xl border border-blue-100 bg-blue-50/60 p-4 dark:border-blue-900 dark:bg-blue-950/40">
-              <div className="flex items-center justify-between text-sm font-medium text-blue-900 dark:text-blue-200">
+            <div className="space-y-2 rounded-2xl border border-blue-100 bg-blue-50/60 p-4 dark:border-blue-500/40 dark:bg-blue-600/15">
+              <div className="flex items-center justify-between text-sm font-medium text-blue-900 dark:text-blue-300">
                 <span>Uploading safely to your vault...</span>
                 <span>{uploadProgress}%</span>
               </div>
@@ -475,7 +475,7 @@ export function UploadForm({
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={uploadProgress}
-                className="h-2.5 w-full overflow-hidden rounded-full bg-blue-100 dark:bg-blue-900"
+                className="h-2.5 w-full overflow-hidden rounded-full bg-blue-100 dark:bg-[#1e1e1e]"
               >
                 <div
                   className="h-full rounded-full bg-blue-600 transition-all duration-150"
@@ -522,7 +522,7 @@ export function UploadForm({
             </Button>
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs sm:text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-400">
+          <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs sm:text-sm text-slate-600 dark:border dark:border-[#2a2a2a] dark:bg-[#1a1a1a] dark:text-zinc-400">
             <ShieldCheck className="size-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
             <span>
               Original file bytes, filename, and quality are always preserved

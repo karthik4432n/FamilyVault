@@ -41,10 +41,10 @@ export default async function DocumentsPage({
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
               {isFamily ? "All Family Documents" : "My Documents"}
             </h1>
-            <p className="mt-1 text-base text-slate-600 dark:text-slate-400">
+            <p className="mt-1 text-base text-slate-600 dark:text-zinc-400">
               {isFamily
                 ? "Browse, search, preview, rename, and download documents across your family."
                 : "Your private files and documents shared with all family members."}
