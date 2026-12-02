@@ -161,9 +161,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 <Link
                   key={doc.id}
                   href={documentsHref}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 shadow-xs hover:border-blue-200 transition-colors"
+                  className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 shadow-xs hover:border-blue-200 transition-colors"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-base font-medium text-slate-900">
                       {doc.display_name}
                     </p>

@@ -238,7 +238,7 @@ describe("Original file byte-for-byte & metadata preservation lifecycle", () => 
     expect(renamedPayload.document.mime_type).toBe("image/png");
     expect(renamedPayload.document.file_size).toBe(originalBytes.byteLength);
 
-    // Request signed download URL and verify exact stored bytes + original filename disposition
+    // Request signed download URL and verify exact stored bytes + renamed download filename with preserved extension
     const signedRes = await signedUrlPost(
       new Request(`http://localhost/api/documents/${document.id}/signed-url`, {
         method: "POST",
@@ -248,9 +248,9 @@ describe("Original file byte-for-byte & metadata preservation lifecycle", () => 
     );
     expect(signedRes.status).toBe(200);
     const signedData = await signedRes.json();
-    expect(signedData.filename).toBe("Original Scan (High-Res).png");
+    expect(signedData.filename).toBe("Dad Passport Scan.png");
     expect(signedData.url).toContain(
-      encodeURIComponent("Original Scan (High-Res).png")
+      encodeURIComponent("Dad Passport Scan.png")
     );
 
     const stored = vault.storageObjects.get(document.storage_path);

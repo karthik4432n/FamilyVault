@@ -165,6 +165,36 @@ export function resolveDisplayName(
 }
 
 /**
+ * Builds the downloaded filename using the current display name while preserving
+ * the original file extension and removing characters invalid on device filesystems.
+ */
+export function buildDownloadFilename(
+  displayName: string,
+  originalFilename: string
+): string {
+  const ext = getFileExtension(originalFilename);
+  const safeBase = displayName
+    .replace(/[\u0000-\u001f/\\:*?"<>|]/g, "_")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!safeBase) {
+    return originalFilename;
+  }
+
+  if (!ext) {
+    return safeBase;
+  }
+
+  const suffix = `.${ext}`;
+  if (safeBase.toLowerCase().endsWith(suffix)) {
+    return safeBase;
+  }
+
+  return `${safeBase}${suffix}`;
+}
+
+/**
  * Sanitizes a filename solely for the object storage key segment while keeping
  * `original_filename` untouched in the database for downloads.
  */

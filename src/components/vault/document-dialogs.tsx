@@ -133,21 +133,21 @@ export function DocumentPreviewDialog({
 
   return (
     <Dialog open={Boolean(document)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-2xl rounded-2xl p-5 sm:p-6">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto overflow-x-hidden sm:max-w-2xl rounded-2xl p-5 sm:p-6">
         {document && (
           <>
-            <DialogHeader className="pr-8">
-              <DialogTitle className="text-lg sm:text-xl font-semibold text-slate-900 break-words">
+            <DialogHeader className="min-w-0 pr-8">
+              <DialogTitle className="text-lg sm:text-xl font-semibold text-slate-900 [overflow-wrap:anywhere]">
                 {document.display_name}
               </DialogTitle>
-              <DialogDescription className="text-sm text-slate-600">
+              <DialogDescription className="text-sm text-slate-600 [overflow-wrap:anywhere]">
                 {document.original_filename} · {formatFileSize(document.file_size)} ·{" "}
                 {formatDocumentDate(document.created_at)}
                 {viewerRole === "family" ? ` · ${document.owner_name}` : ""}
               </DialogDescription>
             </DialogHeader>
 
-            <div className="my-2 flex min-h-[260px] items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+            <div className="my-2 flex min-h-[220px] items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
               {isLoadingPreview && !previewUrl ? (
                 <div className="flex flex-col items-center gap-3 p-8 text-center text-slate-600">
                   <Loader2 className="size-8 animate-spin text-blue-600" />
@@ -210,7 +210,7 @@ export function DocumentPreviewDialog({
               )}
             </div>
 
-            <DialogFooter className="bg-transparent border-t-0 p-0 mt-2 sm:justify-between">
+            <DialogFooter className="mx-0 mb-0 bg-transparent border-t-0 p-0 mt-2 sm:justify-between">
               <Button
                 type="button"
                 variant="outline"
@@ -281,14 +281,14 @@ export function RenameDocumentDialog({
 
   return (
     <Dialog open={Boolean(document)} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md rounded-2xl p-5 sm:p-6">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto overflow-x-hidden sm:max-w-md rounded-2xl p-5 sm:p-6">
         {document && (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <DialogHeader>
+          <form onSubmit={handleSubmit} className="min-w-0 space-y-4">
+            <DialogHeader className="min-w-0 pr-8">
               <DialogTitle className="text-lg font-semibold text-slate-900">
                 Rename Document
               </DialogTitle>
-              <DialogDescription className="text-sm text-slate-600">
+              <DialogDescription className="text-sm text-slate-600 [overflow-wrap:anywhere]">
                 The original file ({document.original_filename}) stays unchanged.
               </DialogDescription>
             </DialogHeader>
@@ -313,7 +313,7 @@ export function RenameDocumentDialog({
               )}
             </div>
 
-            <DialogFooter className="bg-transparent border-t-0 p-0 pt-2">
+            <DialogFooter className="mx-0 mb-0 bg-transparent border-t-0 p-0 pt-2">
               <Button
                 type="button"
                 variant="outline"
@@ -358,14 +358,14 @@ export function DeleteDocumentDialog({
         if (!open && !isDeleting) onClose();
       }}
     >
-      <AlertDialogContent className="rounded-2xl p-5 sm:p-6 sm:max-w-md">
+      <AlertDialogContent className="max-h-[90dvh] overflow-y-auto overflow-x-hidden rounded-2xl p-5 sm:p-6 sm:max-w-md">
         {document && (
           <>
-            <AlertDialogHeader>
+            <AlertDialogHeader className="min-w-0">
               <AlertDialogTitle className="text-lg font-semibold text-slate-900">
                 Delete Document?
               </AlertDialogTitle>
-              <AlertDialogDescription className="text-sm leading-relaxed text-slate-600">
+              <AlertDialogDescription className="text-sm leading-relaxed text-slate-600 [overflow-wrap:anywhere]">
                 Are you sure you want to permanently remove{" "}
                 <span className="font-semibold text-slate-900">
                   {document.display_name}
@@ -373,7 +373,7 @@ export function DeleteDocumentDialog({
                 ? This action cannot be undone.
               </AlertDialogDescription>
             </AlertDialogHeader>
-            <AlertDialogFooter className="bg-transparent border-t-0 p-0 pt-2">
+            <AlertDialogFooter className="mx-0 mb-0 bg-transparent border-t-0 p-0 pt-2">
               <AlertDialogCancel
                 disabled={isDeleting}
                 className="h-11 rounded-xl px-5 text-sm font-medium"

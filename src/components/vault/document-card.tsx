@@ -103,11 +103,11 @@ export function DocumentCard({
         </button>
 
         <div className="min-w-0 flex-1 space-y-1.5">
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 items-start justify-between gap-2">
             <button
               type="button"
               onClick={() => onPreview(document)}
-              className="text-left text-base sm:text-lg font-semibold leading-snug text-slate-900 hover:text-blue-700 transition-colors break-words focus-visible:outline-none focus-visible:underline"
+              className="min-w-0 text-left text-base sm:text-lg font-semibold leading-snug text-slate-900 hover:text-blue-700 transition-colors [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:underline"
             >
               {document.display_name}
             </button>

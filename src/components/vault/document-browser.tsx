@@ -199,6 +199,7 @@ export function DocumentBrowser({
       const updatedName = payload.document.display_name;
       const updatedAt = payload.document.updated_at;
 
+      clearSignedUrlCache(doc.id);
       setLocalDocuments((prev) =>
         prev.map((item) =>
           item.id === doc.id

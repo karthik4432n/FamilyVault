@@ -289,12 +289,12 @@ export function UploadForm({
                 </span>
               </label>
             ) : (
-              <div className="flex items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-4">
-                <div className="flex min-w-0 items-center gap-3">
+              <div className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-4">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
                   <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
                     <CheckCircle2 className="size-6" aria-hidden="true" />
                   </span>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-base font-semibold text-slate-900">
                       {selectedFile.name}
                     </p>

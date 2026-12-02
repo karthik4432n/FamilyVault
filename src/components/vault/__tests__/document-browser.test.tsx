@@ -257,7 +257,7 @@ describe("DocumentBrowser", () => {
     const state = getPreviewWorkspaceState("individual");
     const pdfOnly = [state.documents[0]];
 
-    const fetchMock = vi.fn(async () => ({
+    const fetchMock = vi.fn().mockResolvedValueOnce({
       ok: true,
       json: async () => ({
         document: {
@@ -266,7 +266,7 @@ describe("DocumentBrowser", () => {
           updated_at: "2026-12-01T15:00:00Z",
         },
       }),
-    }));
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     render(
@@ -299,6 +299,26 @@ describe("DocumentBrowser", () => {
       );
       expect(screen.getByText("Dad New Passport 2027")).toBeInTheDocument();
       expect(mockRefresh).toHaveBeenCalled();
+    });
+
+    // Subsequent download after rename must request a fresh signed URL with updated filename
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        url: "https://signed.example/renamed-download",
+        expiresAt: Date.now() + 60_000,
+        ttlSeconds: 60,
+        filename: "Dad New Passport 2027.pdf",
+        mimeType: pdfOnly[0].mime_type,
+      }),
+    });
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    fireEvent.click(screen.getByRole("button", { name: /^download$/i }));
+    await waitFor(() => {
+      expect(clickSpy).toHaveBeenCalledTimes(1);
     });
   });
 

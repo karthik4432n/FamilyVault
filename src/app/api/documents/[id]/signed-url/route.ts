@@ -16,7 +16,10 @@ import {
   NO_STORE_HEADERS,
 } from "@/lib/security/request-guards";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { isPreviewableMimeType } from "@/lib/validation/documents";
+import {
+  buildDownloadFilename,
+  isPreviewableMimeType,
+} from "@/lib/validation/documents";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -67,12 +70,17 @@ export async function POST(request: Request, context: RouteContext) {
       );
     }
 
+    const downloadFilename = buildDownloadFilename(
+      doc.display_name,
+      doc.original_filename
+    );
+
     const { data, error } = await supabase.storage
       .from(STORAGE_BUCKET_NAME)
       .createSignedUrl(
         doc.storage_path,
         SIGNED_URL_TTL_SECONDS,
-        mode === "download" ? { download: doc.original_filename } : undefined
+        mode === "download" ? { download: downloadFilename } : undefined
       );
 
     if (error || !data?.signedUrl) {
@@ -89,7 +97,7 @@ export async function POST(request: Request, context: RouteContext) {
         url: data.signedUrl,
         expiresAt,
         ttlSeconds: SIGNED_URL_TTL_SECONDS,
-        filename: doc.original_filename,
+        filename: mode === "download" ? downloadFilename : doc.original_filename,
         mimeType: doc.mime_type,
       },
       {

@@ -135,14 +135,14 @@ describe("POST /api/documents/[id]/signed-url", () => {
     const data = await res.json();
     expect(data.url).toBe("https://storage.example.supabase.co/signed-token");
     expect(data.ttlSeconds).toBe(SIGNED_URL_TTL_SECONDS);
-    expect(data.filename).toBe("Passport_2026.pdf");
+    expect(data.filename).toBe("Dad Passport.pdf");
     expect(data.mimeType).toBe("application/pdf");
 
     expect(mockDb.client.storage.from).toHaveBeenCalledWith(STORAGE_BUCKET_NAME);
     expect(mockDb.createSignedUrl).toHaveBeenCalledWith(
       dadPdfDoc.storage_path,
       SIGNED_URL_TTL_SECONDS,
-      { download: "Passport_2026.pdf" }
+      { download: "Dad Passport.pdf" }
     );
   });
 

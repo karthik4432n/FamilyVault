@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MAX_FILE_SIZE_BYTES } from "@/lib/constants";
 import {
+  buildDownloadFilename,
   buildDocumentStoragePath,
   isPreviewableMimeType,
   matchesFileCategory,
@@ -125,6 +126,25 @@ describe("resolveDisplayName", () => {
   it("uses trimmed custom display name when provided", () => {
     expect(resolveDisplayName("  Dad Passport 2026  ", "IMG_0012.jpg")).toBe(
       "Dad Passport 2026"
+    );
+  });
+});
+
+describe("buildDownloadFilename", () => {
+  it("uses display_name and preserves original file extension without duplicating it", () => {
+    expect(
+      buildDownloadFilename(
+        "Test1",
+        "360_F_888332988_9Xfj7DrE3eitcSeT8hGBi8DTtgo8jFi6.jpg"
+      )
+    ).toBe("Test1.jpg");
+
+    expect(buildDownloadFilename("Passport 2026.pdf", "scan.pdf")).toBe(
+      "Passport 2026.pdf"
+    );
+
+    expect(buildDownloadFilename("Passport/2026:Final", "scan.PDF")).toBe(
+      "Passport_2026_Final.pdf"
     );
   });
 });
