@@ -13,7 +13,10 @@ import {
 } from "@/components/vault/document-dialogs";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FILE_CATEGORY_LABELS } from "@/lib/constants";
+import {
+  ALL_FAMILY_OWNER_OPTION,
+  FILE_CATEGORY_LABELS,
+} from "@/lib/constants";
 import {
   clearSignedUrlCache,
   getFreshSignedDocumentUrl,
@@ -31,6 +34,7 @@ import type {
 interface DocumentBrowserProps {
   documents: DocumentWithOwner[];
   viewerRole: UserRole;
+  currentProfileId?: string;
   familyMembers: ProfileRecord[];
   isPreviewMode: boolean;
   initialMemberFilter?: string;
@@ -50,6 +54,7 @@ const FILE_CATEGORIES: readonly FileCategoryFilter[] = [
 export function DocumentBrowser({
   documents,
   viewerRole,
+  currentProfileId,
   familyMembers,
   isPreviewMode,
   initialMemberFilter = "all",
@@ -59,7 +64,8 @@ export function DocumentBrowser({
 }: DocumentBrowserProps) {
   const router = useRouter();
   const [prevDocumentsProp, setPrevDocumentsProp] = useState(documents);
-  const [localDocuments, setLocalDocuments] = useState<DocumentWithOwner[]>(documents);
+  const [localDocuments, setLocalDocuments] =
+    useState<DocumentWithOwner[]>(documents);
 
   if (documents !== prevDocumentsProp) {
     setPrevDocumentsProp(documents);
@@ -82,12 +88,12 @@ export function DocumentBrowser({
     const q = searchQuery.trim().toLowerCase();
 
     const matched = localDocuments.filter((doc) => {
-      if (
-        viewerRole === "family" &&
-        memberFilter !== "all" &&
-        doc.owner_profile_id !== memberFilter
-      ) {
-        return false;
+      if (viewerRole === "family" && memberFilter !== "all") {
+        if (memberFilter === ALL_FAMILY_OWNER_OPTION) {
+          if (!doc.is_shared_with_family) return false;
+        } else if (doc.owner_profile_id !== memberFilter) {
+          return false;
+        }
       }
 
       if (
@@ -104,8 +110,10 @@ export function DocumentBrowser({
       const matchesFilename = doc.original_filename.toLowerCase().includes(q);
       const matchesOwner =
         viewerRole === "family" && doc.owner_name.toLowerCase().includes(q);
+      const matchesShared =
+        Boolean(doc.is_shared_with_family) && "all family".includes(q);
 
-      return matchesName || matchesFilename || matchesOwner;
+      return matchesName || matchesFilename || matchesOwner || matchesShared;
     });
 
     return typeof maxItems === "number" ? matched.slice(0, maxItems) : matched;
@@ -305,14 +313,14 @@ export function DocumentBrowser({
               : "Search by document name or filename..."
           }
           aria-label="Search documents"
-          className="h-12 rounded-2xl border-slate-200 bg-white pl-12 pr-11 text-base shadow-xs placeholder:text-slate-400 focus-visible:border-blue-500"
+          className="h-12 rounded-2xl border-slate-200 bg-white pl-12 pr-11 text-base shadow-xs placeholder:text-slate-400 focus-visible:border-blue-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
         />
         {searchQuery && (
           <button
             type="button"
             onClick={() => setSearchQuery("")}
             aria-label="Clear search"
-            className="absolute top-1/2 right-3 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="absolute top-1/2 right-3 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
           >
             <X className="size-4" />
           </button>
@@ -337,7 +345,7 @@ export function DocumentBrowser({
                   "h-9 rounded-full px-4 text-sm font-medium transition-colors",
                   active
                     ? "bg-blue-600 text-white shadow-xs"
-                    : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                    : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
                 )}
               >
                 {FILE_CATEGORY_LABELS[category]}
@@ -352,7 +360,7 @@ export function DocumentBrowser({
             role="group"
             aria-label="Filter by family member"
           >
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 mr-1">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mr-1">
               Family Member:
             </span>
             <button
@@ -361,11 +369,23 @@ export function DocumentBrowser({
               className={cn(
                 "h-8 rounded-full px-3.5 text-sm font-medium transition-colors",
                 memberFilter === "all"
-                  ? "bg-blue-100 text-blue-800 border border-blue-200"
-                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                  ? "bg-blue-100 text-blue-800 border border-blue-200 dark:bg-blue-950 dark:text-blue-200 dark:border-blue-800"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
               )}
             >
               All Family
+            </button>
+            <button
+              type="button"
+              onClick={() => setMemberFilter(ALL_FAMILY_OWNER_OPTION)}
+              className={cn(
+                "h-8 rounded-full px-3.5 text-sm font-medium transition-colors",
+                memberFilter === ALL_FAMILY_OWNER_OPTION
+                  ? "bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:border-emerald-800"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+              )}
+            >
+              Shared with All
             </button>
             {familyMembers.map((member) => {
               const active = memberFilter === member.id;
@@ -377,8 +397,8 @@ export function DocumentBrowser({
                   className={cn(
                     "h-8 rounded-full px-3.5 text-sm font-medium transition-colors",
                     active
-                      ? "bg-blue-100 text-blue-800 border border-blue-200"
-                      : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                      ? "bg-blue-100 text-blue-800 border border-blue-200 dark:bg-blue-950 dark:text-blue-200 dark:border-blue-800"
+                      : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
                   )}
                 >
                   {member.full_name}
@@ -391,11 +411,11 @@ export function DocumentBrowser({
 
       {/* Section Title & Count */}
       <div className="flex items-center justify-between gap-2 pt-1">
-        <h2 className="text-lg sm:text-xl font-semibold text-slate-900">
+        <h2 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-slate-100">
           {sectionTitle ??
             (viewerRole === "family" ? "All Family Documents" : "My Documents")}
         </h2>
-        <span className="text-sm text-slate-500">
+        <span className="text-sm text-slate-500 dark:text-slate-400">
           {filteredDocuments.length}{" "}
           {filteredDocuments.length === 1 ? "document" : "documents"}
         </span>
@@ -403,14 +423,14 @@ export function DocumentBrowser({
 
       {/* Document Cards or Empty States */}
       {localDocuments.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-          <span className="mb-3 inline-flex size-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center dark:border-slate-700 dark:bg-slate-900">
+          <span className="mb-3 inline-flex size-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400">
             <FolderOpen className="size-7" aria-hidden="true" />
           </span>
-          <h3 className="text-lg font-semibold text-slate-900">
+          <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
             No documents uploaded yet
           </h3>
-          <p className="mt-1 max-w-sm text-sm text-slate-600">
+          <p className="mt-1 max-w-sm text-sm text-slate-600 dark:text-slate-400">
             Keep important IDs, receipts, certificates, and forms safe in one place.
           </p>
           <Link
@@ -425,14 +445,14 @@ export function DocumentBrowser({
           </Link>
         </div>
       ) : filteredDocuments.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center">
-          <span className="mb-3 inline-flex size-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center dark:border-slate-800 dark:bg-slate-900">
+          <span className="mb-3 inline-flex size-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
             <FileSearch className="size-7" aria-hidden="true" />
           </span>
-          <h3 className="text-lg font-semibold text-slate-900">
+          <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
             No documents found
           </h3>
-          <p className="mt-1 max-w-sm text-sm text-slate-600">
+          <p className="mt-1 max-w-sm text-sm text-slate-600 dark:text-slate-400">
             Try a different search word or clear your active filters.
           </p>
           {hasActiveFilters && (
@@ -453,6 +473,7 @@ export function DocumentBrowser({
               key={doc.id}
               document={doc}
               viewerRole={viewerRole}
+              currentProfileId={currentProfileId}
               isPreviewMode={isPreviewMode}
               isDownloading={downloadingDocId === doc.id}
               onPreview={(selected) => setPreviewDoc(selected)}

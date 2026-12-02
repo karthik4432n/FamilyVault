@@ -57,6 +57,7 @@ const dadPdfDoc: DocumentRecord = {
   storage_path: `${familyA}/${dadProfile.id}/${docId}/Passport_2026.pdf`,
   mime_type: "application/pdf",
   file_size: 4096,
+  is_shared_with_family: false,
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
 };

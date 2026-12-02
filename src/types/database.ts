@@ -37,6 +37,7 @@ export interface DocumentRecord {
   storage_path: string;
   mime_type: string;
   file_size: number;
+  is_shared_with_family: boolean;
   created_at: string;
   updated_at: string;
 }

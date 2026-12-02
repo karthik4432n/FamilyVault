@@ -416,4 +416,70 @@ describe("Live Supabase RLS, Trigger, and Storage Security Integration", () => {
     expect(delStorageErr).toBeNull();
     expect(deletedStorage).toHaveLength(1);
   });
+
+  it("allows shared family documents uploaded for All Family Members to be viewed and downloaded by all members of the same family only", async () => {
+    const sharedDocId = crypto.randomUUID();
+    const sharedPath = `${familyAId}/${commonFamily.profileId}/${sharedDocId}/family-ration-card.pdf`;
+    createdStoragePaths.push(sharedPath);
+
+    const { error: uploadErr } = await commonFamily.client.storage
+      .from(STORAGE_BUCKET_NAME)
+      .upload(
+        sharedPath,
+        new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]),
+        { contentType: "application/pdf" }
+      );
+    expect(uploadErr).toBeNull();
+
+    const { error: insertErr } = await commonFamily.client
+      .from("documents")
+      .insert({
+        id: sharedDocId,
+        family_id: familyAId,
+        owner_profile_id: commonFamily.profileId,
+        uploaded_by: commonFamily.profileId,
+        original_filename: "family-ration-card.pdf",
+        display_name: "Family Ration Card",
+        storage_path: sharedPath,
+        mime_type: "application/pdf",
+        file_size: 8,
+        is_shared_with_family: true,
+      });
+    expect(insertErr).toBeNull();
+
+    // Both Dad and Mom can read and download the shared document
+    const { data: dadRead } = await dad.client
+      .from("documents")
+      .select("id")
+      .eq("id", sharedDocId);
+    expect(dadRead).toHaveLength(1);
+
+    const { data: momDownload, error: momDownloadErr } = await mom.client.storage
+      .from(STORAGE_BUCKET_NAME)
+      .download(sharedPath);
+    expect(momDownloadErr).toBeNull();
+    expect(momDownload).not.toBeNull();
+
+    // Dad and Mom cannot rename or delete the shared family-account document
+    const { data: dadRename } = await dad.client
+      .from("documents")
+      .update({ display_name: "Tampered" })
+      .eq("id", sharedDocId)
+      .select("id");
+    expect(dadRename).toEqual([]);
+
+    const { data: dadDelete } = await dad.client
+      .from("documents")
+      .delete()
+      .eq("id", sharedDocId)
+      .select("id");
+    expect(dadDelete).toEqual([]);
+
+    // External Family B member cannot read or download Family A's shared document
+    const { data: extRead } = await externalMember.client
+      .from("documents")
+      .select("id")
+      .eq("id", sharedDocId);
+    expect(extRead).toEqual([]);
+  });
 });

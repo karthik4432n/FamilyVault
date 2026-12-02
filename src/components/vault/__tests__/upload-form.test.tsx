@@ -20,7 +20,7 @@ describe("UploadForm", () => {
     vi.restoreAllMocks();
   });
 
-  it("shows private ownership lock for individual accounts without a member dropdown", () => {
+  it("shows private and all-family visibility options for individual accounts without a member dropdown", () => {
     const state = getPreviewWorkspaceState("individual");
 
     render(
@@ -32,7 +32,8 @@ describe("UploadForm", () => {
       />
     );
 
-    expect(screen.getByText(/saved privately to/i)).toBeInTheDocument();
+    expect(screen.getByText("Only Me (Private)")).toBeInTheDocument();
+    expect(screen.getByText("All Family Members")).toBeInTheDocument();
     expect(
       screen.queryByText(/who does this document belong to\?/i)
     ).not.toBeInTheDocument();
@@ -196,5 +197,66 @@ describe("UploadForm", () => {
       /unable to upload\. please try again\./i
     );
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("sends shareWithFamily=true when individual selects All Family Members", async () => {
+    const state = getPreviewWorkspaceState("individual");
+    let capturedBody: FormData | null = null;
+
+    class MockSharedXHR {
+      upload = { onprogress: null };
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      status = 201;
+      responseText = JSON.stringify({
+        document: {
+          id: "doc-shared",
+          display_name: "family-policy.pdf",
+        },
+      });
+      open = vi.fn();
+      send = vi.fn((body: FormData) => {
+        capturedBody = body;
+        this.onload?.();
+      });
+    }
+
+    vi.stubGlobal("XMLHttpRequest", MockSharedXHR);
+
+    const { container } = render(
+      <UploadForm
+        profile={state.profile}
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+        backHref="/documents"
+      />
+    );
+
+    const fileInput = container.querySelector(
+      "#document-file-input"
+    ) as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: {
+        files: [
+          new File([new Uint8Array([1, 2, 3])], "family-policy.pdf", {
+            type: "application/pdf",
+          }),
+        ],
+      },
+    });
+
+    fireEvent.click(
+      screen.getByRole("radio", { name: /all family members/i })
+    );
+    fireEvent.click(screen.getByRole("button", { name: /save document/i }));
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith("/documents");
+    });
+
+    expect(capturedBody).not.toBeNull();
+    expect(capturedBody!.get("shareWithFamily")).toBe("true");
+    expect(capturedBody!.get("ownerProfileId")).toBeNull();
   });
 });

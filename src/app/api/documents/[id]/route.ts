@@ -96,7 +96,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 
     const { data: updated, error } = await updateQuery
       .select(
-        "id, family_id, owner_profile_id, uploaded_by, original_filename, display_name, storage_path, mime_type, file_size, created_at, updated_at"
+        "id, family_id, owner_profile_id, uploaded_by, original_filename, display_name, storage_path, mime_type, file_size, is_shared_with_family, created_at, updated_at"
       )
       .single<DocumentRecord>();
 

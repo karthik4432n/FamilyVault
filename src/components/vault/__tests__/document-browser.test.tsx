@@ -429,4 +429,34 @@ describe("DocumentBrowser", () => {
       screen.queryByRole("menuitem", { name: "Delete" })
     ).not.toBeInTheDocument();
   });
+
+  it("shows All Family badge and hides Rename/Delete for shared docs not owned by current individual user", () => {
+    const state = getPreviewWorkspaceState("individual");
+    const sharedByFamilyDoc = {
+      ...state.documents[0],
+      id: "dddddddd-dddd-4ddd-8ddd-ddddddddddd9",
+      owner_profile_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa9",
+      owner_name: "All Family",
+      display_name: "Family House Lease",
+      is_shared_with_family: true,
+    };
+
+    render(
+      <DocumentBrowser
+        documents={[sharedByFamilyDoc]}
+        viewerRole="individual"
+        currentProfileId={state.profile.id}
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+      />
+    );
+
+    expect(screen.getByText("Family House Lease")).toBeInTheDocument();
+    expect(screen.getByText("All Family")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: /more options for family house lease/i,
+      })
+    ).not.toBeInTheDocument();
+  });
 });

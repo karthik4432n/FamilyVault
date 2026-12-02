@@ -244,7 +244,7 @@ describe("POST /api/documents upload & storage API", () => {
     expect(json.document.owner_name).toBe("Mom");
   });
 
-  it("rejects common family account uploading for external-family or non-individual profiles (403)", async () => {
+  it("allows common family account to upload shared document for All Family Members and rejects external profiles (403)", async () => {
     mockRequireAuth.mockResolvedValue({ profile: commonProfile });
     const mockDb = createUploadSupabaseMock({ targetProfileLookup: null });
     mockCreateServerClient.mockResolvedValue(mockDb.client);
@@ -260,17 +260,39 @@ describe("POST /api/documents upload & storage API", () => {
     expect(res.status).toBe(403);
     expect(mockDb.storageUpload).not.toHaveBeenCalled();
 
-    // Also reject targeting common account itself
-    const formSelf = new FormData();
-    formSelf.append(
+    // Common account uploading for All Family Members
+    const formAllFamily = new FormData();
+    formAllFamily.append(
       "file",
-      new File([PDF_BYTES], "doc.pdf", { type: "application/pdf" })
+      new File([PDF_BYTES], "family-insurance.pdf", { type: "application/pdf" })
     );
-    formSelf.append("ownerProfileId", commonProfile.id);
+    formAllFamily.append("ownerProfileId", "all_family");
 
-    const resSelf = await uploadPost(buildFormRequest(formSelf));
-    expect(resSelf.status).toBe(403);
-    expect(mockDb.storageUpload).not.toHaveBeenCalled();
+    const resShared = await uploadPost(buildFormRequest(formAllFamily));
+    expect(resShared.status).toBe(201);
+    const sharedJson = await resShared.json();
+    expect(sharedJson.document.owner_profile_id).toBe(commonProfile.id);
+    expect(sharedJson.document.is_shared_with_family).toBe(true);
+    expect(sharedJson.document.owner_name).toBe("All Family");
+  });
+
+  it("allows individual member to share an uploaded document with all family members", async () => {
+    mockRequireAuth.mockResolvedValue({ profile: dadProfile });
+    const mockDb = createUploadSupabaseMock();
+    mockCreateServerClient.mockResolvedValue(mockDb.client);
+
+    const form = new FormData();
+    form.append(
+      "file",
+      new File([PDF_BYTES], "house-deed.pdf", { type: "application/pdf" })
+    );
+    form.append("shareWithFamily", "true");
+
+    const res = await uploadPost(buildFormRequest(form));
+    expect(res.status).toBe(201);
+    const json = await res.json();
+    expect(json.document.owner_profile_id).toBe(dadProfile.id);
+    expect(json.document.is_shared_with_family).toBe(true);
   });
 
   it("rejects invalid file formats, empty files, and oversized files", async () => {

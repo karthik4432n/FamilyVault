@@ -161,12 +161,18 @@ export async function POST(request: Request) {
     const rawOwnerId = formData.get("ownerProfileId");
     const requestedOwnerProfileId =
       typeof rawOwnerId === "string" ? rawOwnerId : undefined;
+    const rawShareWithFamily = formData.get("shareWithFamily");
+    const shareWithFamily =
+      typeof rawShareWithFamily === "string" &&
+      rawShareWithFamily.toLowerCase() === "true";
 
-    const { ownerProfileId, ownerName } = await resolveAuthorizedUploadOwner({
-      supabase,
-      actor: profile,
-      requestedOwnerProfileId,
-    });
+    const { ownerProfileId, ownerName, isSharedWithFamily } =
+      await resolveAuthorizedUploadOwner({
+        supabase,
+        actor: profile,
+        requestedOwnerProfileId,
+        shareWithFamily,
+      });
 
     const rawDisplayName = formData.get("displayName");
     const displayName = resolveDisplayName(
@@ -224,9 +230,10 @@ export async function POST(request: Request) {
         storage_path: storagePath,
         mime_type: fileValidation.canonicalMimeType,
         file_size: rawBytes.byteLength,
+        is_shared_with_family: isSharedWithFamily,
       })
       .select(
-        "id, family_id, owner_profile_id, uploaded_by, original_filename, display_name, storage_path, mime_type, file_size, created_at, updated_at"
+        "id, family_id, owner_profile_id, uploaded_by, original_filename, display_name, storage_path, mime_type, file_size, is_shared_with_family, created_at, updated_at"
       )
       .single<DocumentRecord>();
 

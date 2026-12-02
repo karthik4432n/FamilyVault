@@ -11,6 +11,7 @@ import {
   Lock,
   ShieldCheck,
   Upload,
+  Users,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -26,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  ALL_FAMILY_OWNER_OPTION,
   MAX_FILE_SIZE_LABEL,
   SUPPORTED_ACCEPT_ATTRIBUTE,
 } from "@/lib/constants";
@@ -102,8 +104,9 @@ export function UploadForm({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [customName, setCustomName] = useState("");
   const [selectedOwnerId, setSelectedOwnerId] = useState<string>(
-    isFamilyAccount ? (familyMembers[0]?.id ?? "") : profile.id
+    isFamilyAccount ? ALL_FAMILY_OWNER_OPTION : profile.id
   );
+  const [shareWithFamily, setShareWithFamily] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -178,6 +181,11 @@ export function UploadForm({
       }
       if (isFamilyAccount) {
         formData.append("ownerProfileId", selectedOwnerId);
+        if (selectedOwnerId === ALL_FAMILY_OWNER_OPTION) {
+          formData.append("shareWithFamily", "true");
+        }
+      } else if (shareWithFamily) {
+        formData.append("shareWithFamily", "true");
       }
 
       const { status, data } = await sendUploadRequest(formData, (pct) => {
@@ -210,17 +218,19 @@ export function UploadForm({
     }
   };
 
-  const selectedOwnerName =
-    familyMembers.find((m) => m.id === selectedOwnerId)?.full_name ??
-    "Family Member";
+  const selectedOwnerLabel =
+    selectedOwnerId === ALL_FAMILY_OWNER_OPTION
+      ? "All Family Members (Shared)"
+      : (familyMembers.find((m) => m.id === selectedOwnerId)?.full_name ??
+        "Select a family member");
 
   return (
-    <Card className="rounded-2xl border-slate-200/90 bg-white shadow-xs">
+    <Card className="rounded-2xl border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
       <CardHeader className="space-y-1.5 pb-2">
-        <CardTitle className="text-xl sm:text-2xl font-semibold text-slate-900">
+        <CardTitle className="text-xl sm:text-2xl font-semibold text-slate-900 dark:text-slate-100">
           Upload a Document
         </CardTitle>
-        <p className="text-sm sm:text-base text-slate-600">
+        <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400">
           Files are stored in their exact original quality and never compressed or
           changed.
         </p>
@@ -231,16 +241,16 @@ export function UploadForm({
           {submitError && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800"
+              className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-200"
             >
-              <AlertCircle className="mt-0.5 size-4 shrink-0 text-red-600" />
+              <AlertCircle className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
               <span>{submitError}</span>
             </div>
           )}
 
           {/* Step 1: Choose File */}
           <div className="space-y-2">
-            <Label className="text-base font-medium text-slate-900">
+            <Label className="text-base font-medium text-slate-900 dark:text-slate-100">
               1. Choose a file from your device
             </Label>
 
@@ -270,35 +280,35 @@ export function UploadForm({
                 className={cn(
                   "flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors",
                   isDragging
-                    ? "border-blue-500 bg-blue-50"
-                    : "border-blue-200 bg-blue-50/40 hover:border-blue-400 hover:bg-blue-50/70"
+                    ? "border-blue-500 bg-blue-50 dark:bg-blue-950/70"
+                    : "border-blue-200 bg-blue-50/40 hover:border-blue-400 hover:bg-blue-50/70 dark:border-slate-700 dark:bg-slate-800/40 dark:hover:border-blue-500 dark:hover:bg-slate-800/70"
                 )}
               >
-                <span className="mb-3 inline-flex size-14 items-center justify-center rounded-2xl bg-blue-100 text-blue-600">
+                <span className="mb-3 inline-flex size-14 items-center justify-center rounded-2xl bg-blue-100 text-blue-600 dark:bg-blue-950 dark:text-blue-400">
                   <FileUp className="size-7" aria-hidden="true" />
                 </span>
-                <span className="text-base sm:text-lg font-semibold text-slate-900">
+                <span className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100">
                   Tap here to select a document
                 </span>
-                <span className="mt-1 text-sm text-slate-600">
+                <span className="mt-1 text-sm text-slate-600 dark:text-slate-400">
                   or drag and drop a file on desktop
                 </span>
-                <span className="mt-3 rounded-full bg-white px-3.5 py-1 text-xs font-medium text-slate-600 border border-slate-200">
+                <span className="mt-3 rounded-full bg-white px-3.5 py-1 text-xs font-medium text-slate-600 border border-slate-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
                   PDF, JPG, JPEG, PNG, DOC, DOCX, XLS, XLSX · Up to{" "}
                   {MAX_FILE_SIZE_LABEL}
                 </span>
               </label>
             ) : (
-              <div className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-4">
+              <div className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-4 dark:border-blue-900 dark:bg-blue-950/40">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
                     <CheckCircle2 className="size-6" aria-hidden="true" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-base font-semibold text-slate-900">
+                    <p className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">
                       {selectedFile.name}
                     </p>
-                    <p className="text-sm text-slate-600">
+                    <p className="text-sm text-slate-600 dark:text-slate-400">
                       {formatFileSize(selectedFile.size)} · Ready to save
                     </p>
                   </div>
@@ -310,7 +320,7 @@ export function UploadForm({
                   disabled={isUploading}
                   onClick={clearSelectedFile}
                   aria-label="Remove selected file"
-                  className="size-10 shrink-0 rounded-xl text-slate-500 hover:text-slate-900"
+                  className="size-10 shrink-0 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
                 >
                   <X className="size-5" />
                 </Button>
@@ -318,7 +328,7 @@ export function UploadForm({
             )}
 
             {fileError && (
-              <p className="text-sm font-medium text-red-600" role="alert">
+              <p className="text-sm font-medium text-red-600 dark:text-red-400" role="alert">
                 {fileError}
               </p>
             )}
@@ -328,10 +338,12 @@ export function UploadForm({
           <div className="space-y-2">
             <Label
               htmlFor="document-name-input"
-              className="text-base font-medium text-slate-900"
+              className="text-base font-medium text-slate-900 dark:text-slate-100"
             >
               2. Document name{" "}
-              <span className="font-normal text-slate-500">(optional)</span>
+              <span className="font-normal text-slate-500 dark:text-slate-400">
+                (optional)
+              </span>
             </Label>
             <Input
               id="document-name-input"
@@ -345,64 +357,115 @@ export function UploadForm({
                   : "e.g., Dad Passport 2026"
               }
               maxLength={160}
-              className="h-12 rounded-xl border-slate-200 text-base"
+              className="h-12 rounded-xl border-slate-200 text-base dark:border-slate-700 dark:bg-slate-950"
             />
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-slate-500 dark:text-slate-400">
               If left blank, the original filename will be used automatically.
             </p>
           </div>
 
-          {/* Step 3: Family Member Owner */}
+          {/* Step 3: Family Member Owner / Sharing */}
           <div className="space-y-2">
-            <Label className="text-base font-medium text-slate-900">
+            <Label className="text-base font-medium text-slate-900 dark:text-slate-100">
               {isFamilyAccount
                 ? "3. Who does this document belong to?"
-                : "3. Document ownership"}
+                : "3. Who can see this document?"}
             </Label>
 
             {isFamilyAccount ? (
-              <Select
-                value={selectedOwnerId}
-                disabled={isUploading}
-                onValueChange={(value) => {
-                  if (value) setSelectedOwnerId(value);
-                }}
-              >
-                <SelectTrigger className="h-12 w-full rounded-xl border-slate-200 bg-white px-3.5 text-base">
-                  <SelectValue placeholder="Select a family member">
-                    {selectedOwnerName}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent className="rounded-xl">
-                  {familyMembers.map((member) => (
+              <div className="space-y-2">
+                <Select
+                  value={selectedOwnerId}
+                  disabled={isUploading}
+                  onValueChange={(value) => {
+                    if (value) setSelectedOwnerId(value);
+                  }}
+                >
+                  <SelectTrigger className="h-12 w-full rounded-xl border-slate-200 bg-white px-3.5 text-base dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100">
+                    <SelectValue placeholder="Select a family member">
+                      {selectedOwnerLabel}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl">
                     <SelectItem
-                      key={member.id}
-                      value={member.id}
-                      className="py-2.5 text-base"
+                      value={ALL_FAMILY_OWNER_OPTION}
+                      className="py-2.5 text-base font-medium"
                     >
-                      {member.full_name}
+                      All Family Members (Shared)
                     </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                    {familyMembers.map((member) => (
+                      <SelectItem
+                        key={member.id}
+                        value={member.id}
+                        className="py-2.5 text-base"
+                      >
+                        {member.full_name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  Choose &ldquo;All Family Members&rdquo; so everyone can view and
+                  download it, or pick one specific person.
+                </p>
+              </div>
             ) : (
-              <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm sm:text-base text-slate-700">
-                <Lock className="size-4 shrink-0 text-blue-600" aria-hidden="true" />
-                <span>
-                  Saved privately to{" "}
-                  <strong className="font-semibold text-slate-900">
-                    {profile.full_name}&apos;s
-                  </strong>{" "}
-                  personal vault.
-                </span>
+              <div
+                className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
+                role="radiogroup"
+                aria-label="Document visibility"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!shareWithFamily}
+                  disabled={isUploading}
+                  onClick={() => setShareWithFamily(false)}
+                  className={cn(
+                    "flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition-colors",
+                    !shareWithFamily
+                      ? "border-blue-500 bg-blue-50/70 text-blue-950 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-100"
+                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800"
+                  )}
+                >
+                  <Lock className="size-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-semibold">Only Me (Private)</p>
+                    <p className="text-xs opacity-80">
+                      Only {profile.full_name} and Family Account
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={shareWithFamily}
+                  disabled={isUploading}
+                  onClick={() => setShareWithFamily(true)}
+                  className={cn(
+                    "flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition-colors",
+                    shareWithFamily
+                      ? "border-emerald-500 bg-emerald-50/70 text-emerald-950 dark:border-emerald-500 dark:bg-emerald-950/60 dark:text-emerald-100"
+                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800"
+                  )}
+                >
+                  <Users className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-semibold">All Family Members</p>
+                    <p className="text-xs opacity-80">
+                      Visible to everyone in your family
+                    </p>
+                  </div>
+                </button>
               </div>
             )}
           </div>
 
           {/* Upload Progress Bar */}
           {isUploading && (
-            <div className="space-y-2 rounded-2xl border border-blue-100 bg-blue-50/60 p-4">
-              <div className="flex items-center justify-between text-sm font-medium text-blue-900">
+            <div className="space-y-2 rounded-2xl border border-blue-100 bg-blue-50/60 p-4 dark:border-blue-900 dark:bg-blue-950/40">
+              <div className="flex items-center justify-between text-sm font-medium text-blue-900 dark:text-blue-200">
                 <span>Uploading safely to your vault...</span>
                 <span>{uploadProgress}%</span>
               </div>
@@ -412,7 +475,7 @@ export function UploadForm({
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={uploadProgress}
-                className="h-2.5 w-full overflow-hidden rounded-full bg-blue-100"
+                className="h-2.5 w-full overflow-hidden rounded-full bg-blue-100 dark:bg-blue-900"
               >
                 <div
                   className="h-full rounded-full bg-blue-600 transition-all duration-150"
@@ -459,8 +522,8 @@ export function UploadForm({
             </Button>
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs sm:text-sm text-slate-600">
-            <ShieldCheck className="size-4 shrink-0 text-blue-600" aria-hidden="true" />
+          <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs sm:text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-400">
+            <ShieldCheck className="size-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
             <span>
               Original file bytes, filename, and quality are always preserved
               untouched.

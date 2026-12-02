@@ -24,7 +24,12 @@ export function BrandLogo({ size = "md", className }: BrandLogoProps) {
       >
         <ShieldCheck className={iconSize} />
       </span>
-      <span className={cn("font-semibold tracking-tight text-slate-900", textSize)}>
+      <span
+        className={cn(
+          "font-semibold tracking-tight text-slate-900 dark:text-slate-100",
+          textSize
+        )}
+      >
         FamilyVault
       </span>
     </div>

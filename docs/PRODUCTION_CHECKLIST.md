@@ -10,6 +10,7 @@ Use this checklist before sharing FamilyVault with your family.
   2. [`supabase/migrations/0002_rls_and_storage_policies.sql`](../supabase/migrations/0002_rls_and_storage_policies.sql)
   3. [`supabase/migrations/0003_permission_hardening.sql`](../supabase/migrations/0003_permission_hardening.sql)
   4. [`supabase/migrations/0004_service_role_grants.sql`](../supabase/migrations/0004_service_role_grants.sql)
+  5. [`supabase/migrations/0005_shared_family_documents.sql`](../supabase/migrations/0005_shared_family_documents.sql)
 - [ ] Confirm the `family-documents` storage bucket exists and is set to **Private** (`public = false`).
 - [ ] Create Supabase Auth email/password accounts for each family member and the Common Family Account.
 - [ ] Link each Auth user UUID in `public.families` and `public.profiles` using a copy of [`supabase/seed.example.sql`](../supabase/seed.example.sql).

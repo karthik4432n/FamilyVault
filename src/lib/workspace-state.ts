@@ -33,27 +33,26 @@ export async function getWorkspaceViewState(
   for (const member of familyMembers) {
     memberNameById.set(member.id, member.full_name);
   }
-  memberNameById.set(profile.id, profile.full_name);
+  memberNameById.set(
+    profile.id,
+    profile.role === "family" ? "All Family" : profile.full_name
+  );
 
   const supabase = await createSupabaseServerClient();
-  let query = supabase
+  const { data: rows } = await supabase
     .from("documents")
     .select(
-      "id, family_id, owner_profile_id, uploaded_by, original_filename, display_name, storage_path, mime_type, file_size, created_at, updated_at"
+      "id, family_id, owner_profile_id, uploaded_by, original_filename, display_name, storage_path, mime_type, file_size, is_shared_with_family, created_at, updated_at"
     )
     .eq("family_id", profile.family_id)
     .order("created_at", { ascending: false });
 
-  if (profile.role === "individual") {
-    query = query.eq("owner_profile_id", profile.id);
-  }
-
-  const { data: rows } = await query;
-
   const documents: DocumentWithOwner[] = ((rows ?? []) as DocumentRecord[]).map(
     (doc) => ({
       ...doc,
-      owner_name: memberNameById.get(doc.owner_profile_id) ?? "Family Member",
+      owner_name:
+        memberNameById.get(doc.owner_profile_id) ??
+        (doc.is_shared_with_family ? "All Family" : "Family Member"),
     })
   );
 

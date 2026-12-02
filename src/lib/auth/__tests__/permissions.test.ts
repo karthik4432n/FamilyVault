@@ -64,6 +64,7 @@ const dadDoc: DocumentRecord = {
   storage_path: `${familyA}/${dadProfile.id}/${docId}/passport.pdf`,
   mime_type: "application/pdf",
   file_size: 1024,
+  is_shared_with_family: false,
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
 };
@@ -97,7 +98,11 @@ describe("Server-side permissions & ownership validation", () => {
         requestedOwnerProfileId: undefined,
       });
 
-      expect(res).toEqual({ ownerProfileId: dadProfile.id, ownerName: "Dad" });
+      expect(res).toEqual({
+        ownerProfileId: dadProfile.id,
+        ownerName: "Dad",
+        isSharedWithFamily: false,
+      });
     });
 
     it("rejects individual account attempting to spoof another owner_profile_id", async () => {
@@ -141,7 +146,26 @@ describe("Server-side permissions & ownership validation", () => {
         requestedOwnerProfileId: momProfile.id,
       });
 
-      expect(res).toEqual({ ownerProfileId: momProfile.id, ownerName: "Mom" });
+      expect(res).toEqual({
+        ownerProfileId: momProfile.id,
+        ownerName: "Mom",
+        isSharedWithFamily: false,
+      });
+    });
+
+    it("allows common family account to assign upload to all family members as shared", async () => {
+      const supabase = createSupabaseMock(null);
+      const res = await resolveAuthorizedUploadOwner({
+        supabase,
+        actor: commonProfile,
+        requestedOwnerProfileId: "all_family",
+      });
+
+      expect(res).toEqual({
+        ownerProfileId: commonProfile.id,
+        ownerName: "All Family",
+        isSharedWithFamily: true,
+      });
     });
   });
 

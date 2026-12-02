@@ -1,6 +1,7 @@
 import type { FileCategoryFilter, SupportedExtension } from "@/types/database";
 
 export const STORAGE_BUCKET_NAME = "family-documents" as const;
+export const ALL_FAMILY_OWNER_OPTION = "all_family" as const;
 
 /**
  * 25 MB upload limit per document (matches Supabase storage bucket limit).

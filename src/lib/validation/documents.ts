@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  ALL_FAMILY_OWNER_OPTION,
   EXTENSION_TO_MIME_MAP,
   MAX_FILE_SIZE_BYTES,
   MAX_FILE_SIZE_LABEL,
@@ -38,7 +39,9 @@ export const documentFilterSchema = z.object({
   fileType: z
     .enum(["all", "pdf", "image", "word", "excel"])
     .default("all"),
-  ownerProfileId: pgUuidSchema.optional(),
+  ownerProfileId: z
+    .union([pgUuidSchema, z.literal(ALL_FAMILY_OWNER_OPTION)])
+    .optional(),
 });
 
 export interface FileValidationResult {
@@ -269,6 +272,38 @@ export function matchesFileCategory(
 
 export function canViewDocument(
   actor: Pick<ProfileRecord, "id" | "family_id" | "role">,
+  doc: Pick<DocumentRecord, "family_id" | "owner_profile_id"> & {
+    is_shared_with_family?: boolean;
+  }
+): boolean {
+  if (actor.family_id !== doc.family_id) {
+    return false;
+  }
+  if (actor.role === "family") {
+    return true;
+  }
+  return actor.id === doc.owner_profile_id || Boolean(doc.is_shared_with_family);
+}
+
+export function canUploadForOwner(
+  actor: Pick<ProfileRecord, "id" | "family_id" | "role">,
+  targetOwner: Pick<ProfileRecord, "id" | "family_id" | "role">,
+  isSharedWithFamily = false
+): boolean {
+  if (actor.family_id !== targetOwner.family_id) {
+    return false;
+  }
+  if (actor.role === "family") {
+    if (targetOwner.role === "individual") {
+      return true;
+    }
+    return targetOwner.id === actor.id && isSharedWithFamily;
+  }
+  return targetOwner.role === "individual" && actor.id === targetOwner.id;
+}
+
+export function canRenameDocument(
+  actor: Pick<ProfileRecord, "id" | "family_id" | "role">,
   doc: Pick<DocumentRecord, "family_id" | "owner_profile_id">
 ): boolean {
   if (actor.family_id !== doc.family_id) {
@@ -278,29 +313,6 @@ export function canViewDocument(
     return true;
   }
   return actor.id === doc.owner_profile_id;
-}
-
-export function canUploadForOwner(
-  actor: Pick<ProfileRecord, "id" | "family_id" | "role">,
-  targetOwner: Pick<ProfileRecord, "id" | "family_id" | "role">
-): boolean {
-  if (actor.family_id !== targetOwner.family_id) {
-    return false;
-  }
-  if (targetOwner.role !== "individual") {
-    return false;
-  }
-  if (actor.role === "family") {
-    return true;
-  }
-  return actor.id === targetOwner.id;
-}
-
-export function canRenameDocument(
-  actor: Pick<ProfileRecord, "id" | "family_id" | "role">,
-  doc: Pick<DocumentRecord, "family_id" | "owner_profile_id">
-): boolean {
-  return canViewDocument(actor, doc);
 }
 
 /**

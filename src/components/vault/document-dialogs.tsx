@@ -137,20 +137,20 @@ export function DocumentPreviewDialog({
         {document && (
           <>
             <DialogHeader className="min-w-0 pr-8">
-              <DialogTitle className="text-lg sm:text-xl font-semibold text-slate-900 [overflow-wrap:anywhere]">
+              <DialogTitle className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]">
                 {document.display_name}
               </DialogTitle>
-              <DialogDescription className="text-sm text-slate-600 [overflow-wrap:anywhere]">
+              <DialogDescription className="text-sm text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
                 {document.original_filename} · {formatFileSize(document.file_size)} ·{" "}
                 {formatDocumentDate(document.created_at)}
                 {viewerRole === "family" ? ` · ${document.owner_name}` : ""}
               </DialogDescription>
             </DialogHeader>
 
-            <div className="my-2 flex min-h-[220px] items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+            <div className="my-2 flex min-h-[220px] items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950">
               {isLoadingPreview && !previewUrl ? (
-                <div className="flex flex-col items-center gap-3 p-8 text-center text-slate-600">
-                  <Loader2 className="size-8 animate-spin text-blue-600" />
+                <div className="flex flex-col items-center gap-3 p-8 text-center text-slate-600 dark:text-slate-300">
+                  <Loader2 className="size-8 animate-spin text-blue-600 dark:text-blue-400" />
                   <p className="text-sm font-medium">Loading secure preview...</p>
                 </div>
               ) : previewError ? (
@@ -160,7 +160,7 @@ export function DocumentPreviewDialog({
                     originalFilename={document.original_filename}
                     size="lg"
                   />
-                  <p className="text-sm text-slate-700">{previewError}</p>
+                  <p className="text-sm text-slate-700 dark:text-slate-300">{previewError}</p>
                   <Button
                     type="button"
                     variant="outline"
@@ -195,13 +195,13 @@ export function DocumentPreviewDialog({
                     size="lg"
                   />
                   {isPreviewMode && canInlinePreview ? (
-                    <p className="text-sm leading-relaxed text-slate-600">
+                    <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
                       Preview mode: live PDF and image previews load via
                       auto-renewing short-lived signed URLs once Supabase Storage
                       is connected.
                     </p>
                   ) : (
-                    <p className="text-sm leading-relaxed text-slate-600">
+                    <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
                       In-browser preview is available for PDF and image files.
                       Download this original file to open it on your device.
                     </p>
@@ -285,16 +285,16 @@ export function RenameDocumentDialog({
         {document && (
           <form onSubmit={handleSubmit} className="min-w-0 space-y-4">
             <DialogHeader className="min-w-0 pr-8">
-              <DialogTitle className="text-lg font-semibold text-slate-900">
+              <DialogTitle className="text-lg font-semibold text-slate-900 dark:text-slate-100">
                 Rename Document
               </DialogTitle>
-              <DialogDescription className="text-sm text-slate-600 [overflow-wrap:anywhere]">
+              <DialogDescription className="text-sm text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
                 The original file ({document.original_filename}) stays unchanged.
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-2">
-              <Label htmlFor="rename-doc-input" className="text-sm font-medium text-slate-800">
+              <Label htmlFor="rename-doc-input" className="text-sm font-medium text-slate-800 dark:text-slate-200">
                 Document Name
               </Label>
               <Input
@@ -362,12 +362,12 @@ export function DeleteDocumentDialog({
         {document && (
           <>
             <AlertDialogHeader className="min-w-0">
-              <AlertDialogTitle className="text-lg font-semibold text-slate-900">
+              <AlertDialogTitle className="text-lg font-semibold text-slate-900 dark:text-slate-100">
                 Delete Document?
               </AlertDialogTitle>
-              <AlertDialogDescription className="text-sm leading-relaxed text-slate-600 [overflow-wrap:anywhere]">
+              <AlertDialogDescription className="text-sm leading-relaxed text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">
                 Are you sure you want to permanently remove{" "}
-                <span className="font-semibold text-slate-900">
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
                   {document.display_name}
                 </span>
                 ? This action cannot be undone.

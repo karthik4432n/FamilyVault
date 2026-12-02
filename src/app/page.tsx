@@ -31,10 +31,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     >
       <div className="space-y-8">
         {/* Welcome & Prominent Upload CTA */}
-        <section className="rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-8 shadow-xs">
+        <section className="rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-2">
-              <p className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs sm:text-sm font-medium text-blue-700">
+              <p className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs sm:text-sm font-medium text-blue-700 dark:bg-blue-950/70 dark:text-blue-300">
                 {isFamily ? (
                   <Users className="size-3.5" aria-hidden="true" />
                 ) : (
@@ -46,15 +46,15 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                     : "Private Personal Vault"}
                 </span>
               </p>
-              <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900">
+              <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
                 {isFamily
                   ? `Welcome to ${state.family.name}`
                   : `Welcome back, ${state.profile.full_name}`}
               </h1>
-              <p className="max-w-xl text-base text-slate-600 leading-relaxed">
+              <p className="max-w-xl text-base text-slate-600 leading-relaxed dark:text-slate-400">
                 {isFamily
                   ? "Find, upload, and download important documents for every member of your family."
-                  : "Your personal documents are safely stored here, ready whenever you need them."}
+                  : "Your personal and family-shared documents are safely stored here, ready whenever you need them."}
               </p>
             </div>
 
@@ -74,12 +74,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         {/* Family Member Shortcuts (Common Account) or Personal Shortcut (Individual Account) */}
         <section aria-label="Profile shortcuts" className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-slate-900">
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
               {isFamily ? "Family Members" : "Your Account"}
             </h2>
             <Link
               href={documentsHref}
-              className="inline-flex items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-800"
+              className="inline-flex items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
             >
               <span>{isFamily ? "View all documents" : "Open My Documents"}</span>
               <ArrowRight className="size-4" aria-hidden="true" />
@@ -98,16 +98,16 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                   <Link
                     key={member.id}
                     href={memberDocsHref}
-                    className="flex items-center gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs transition-all hover:border-blue-200 hover:bg-blue-50/40"
+                    className="flex items-center gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs transition-all hover:border-blue-200 hover:bg-blue-50/40 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-800 dark:hover:bg-slate-800/70"
                   >
-                    <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700 font-semibold">
+                    <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700 font-semibold dark:bg-blue-950 dark:text-blue-300">
                       {member.full_name.slice(0, 1).toUpperCase()}
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-base font-semibold text-slate-900">
+                      <p className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">
                         {member.full_name}
                       </p>
-                      <p className="text-xs sm:text-sm text-slate-500">
+                      <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
                         {count} {count === 1 ? "file" : "files"}
                       </p>
                     </div>
@@ -118,24 +118,23 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           ) : (
             <Link
               href={`/profile${viewSuffix}`}
-              className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs transition-all hover:border-blue-200 hover:bg-blue-50/30"
+              className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs transition-all hover:border-blue-200 hover:bg-blue-50/30 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-800 dark:hover:bg-slate-800/70"
             >
               <div className="flex items-center gap-3.5">
-                <span className="inline-flex size-11 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+                <span className="inline-flex size-11 items-center justify-center rounded-xl bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
                   <User className="size-5" aria-hidden="true" />
                 </span>
                 <div>
-                  <p className="text-base font-semibold text-slate-900">
+                  <p className="text-base font-semibold text-slate-900 dark:text-slate-100">
                     {state.profile.full_name}&apos;s Personal Locker
                   </p>
-                  <p className="text-sm text-slate-600">
+                  <p className="text-sm text-slate-600 dark:text-slate-400">
                     {state.documents.length}{" "}
-                    {state.documents.length === 1 ? "document" : "documents"} stored
-                    privately
+                    {state.documents.length === 1 ? "document" : "documents"} available
                   </p>
                 </div>
               </div>
-              <span className="text-sm font-medium text-blue-700">
+              <span className="text-sm font-medium text-blue-700 dark:text-blue-400">
                 Profile →
               </span>
             </Link>
@@ -146,12 +145,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         {recentDocuments.length > 0 && (
           <section aria-label="Recent documents" className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-slate-900">
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
                 Recently Added
               </h2>
               <Link
                 href={documentsHref}
-                className="text-sm font-medium text-blue-700 hover:text-blue-800"
+                className="text-sm font-medium text-blue-700 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
               >
                 See all →
               </Link>
@@ -161,18 +160,22 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 <Link
                   key={doc.id}
                   href={documentsHref}
-                  className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 shadow-xs hover:border-blue-200 transition-colors"
+                  className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 shadow-xs hover:border-blue-200 transition-colors dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-800"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-base font-medium text-slate-900">
+                    <p className="truncate text-base font-medium text-slate-900 dark:text-slate-100">
                       {doc.display_name}
                     </p>
-                    <p className="truncate text-xs sm:text-sm text-slate-500">
+                    <p className="truncate text-xs sm:text-sm text-slate-500 dark:text-slate-400">
                       {doc.original_filename}
-                      {isFamily ? ` · ${doc.owner_name}` : ""}
+                      {doc.is_shared_with_family
+                        ? " · All Family"
+                        : isFamily
+                          ? ` · ${doc.owner_name}`
+                          : ""}
                     </p>
                   </div>
-                  <span className="shrink-0 rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
+                  <span className="shrink-0 rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700 dark:bg-blue-950 dark:text-blue-300">
                     Open
                   </span>
                 </Link>
@@ -185,6 +188,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         <DocumentBrowser
           documents={state.documents}
           viewerRole={state.profile.role}
+          currentProfileId={state.profile.id}
           familyMembers={state.familyMembers}
           isPreviewMode={state.isPreviewMode}
           uploadHref={uploadHref}

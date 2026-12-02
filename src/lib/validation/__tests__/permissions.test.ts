@@ -103,5 +103,21 @@ describe("Common family account authorization", () => {
     expect(canUploadForOwner(commonFamilyProfile, commonFamilyProfile)).toBe(
       false
     );
+    expect(
+      canUploadForOwner(commonFamilyProfile, commonFamilyProfile, true)
+    ).toBe(true);
+  });
+
+  it("allows family members to view shared family documents without granting rename/delete over others' docs", () => {
+    const sharedDoc = {
+      family_id: familyA,
+      owner_profile_id: dadProfile.id,
+      is_shared_with_family: true,
+    };
+
+    expect(canViewDocument(momProfile, sharedDoc)).toBe(true);
+    expect(canRenameDocument(momProfile, sharedDoc)).toBe(false);
+    expect(canDeleteDocument(momProfile, sharedDoc)).toBe(false);
+    expect(canViewDocument(otherFamilyUser, sharedDoc)).toBe(false);
   });
 });

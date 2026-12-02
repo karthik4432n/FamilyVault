@@ -22,7 +22,10 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
   const permissions = isFamily
     ? [
         { allowed: true, label: "View all family documents" },
-        { allowed: true, label: "Upload documents for any family member" },
+        {
+          allowed: true,
+          label: "Upload documents for any member or all family members",
+        },
         { allowed: true, label: "Download original files" },
         { allowed: true, label: "Rename any family document" },
         {
@@ -31,10 +34,16 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
         },
       ]
     : [
-        { allowed: true, label: "Upload your own personal documents" },
-        { allowed: true, label: "View and search only your private documents" },
+        {
+          allowed: true,
+          label: "Upload private documents or share them with all family members",
+        },
+        {
+          allowed: true,
+          label: "View your private documents and family-shared documents",
+        },
         { allowed: true, label: "Download original files" },
-        { allowed: true, label: "Rename your documents" },
+        { allowed: true, label: "Rename your own documents" },
         { allowed: true, label: "Delete your own documents" },
       ];
 
@@ -46,17 +55,17 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
     >
       <div className="mx-auto max-w-2xl space-y-6">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900">
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
             Account Profile
           </h1>
-          <p className="mt-1 text-base text-slate-600">
+          <p className="mt-1 text-base text-slate-600 dark:text-slate-400">
             Simple overview of your FamilyVault account and permissions.
           </p>
         </div>
 
-        <Card className="rounded-2xl border-slate-200/90 bg-white shadow-xs">
+        <Card className="rounded-2xl border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <CardHeader className="flex flex-row items-center gap-4 pb-2">
-            <span className="inline-flex size-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-700">
+            <span className="inline-flex size-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
               {isFamily ? (
                 <Users className="size-7" aria-hidden="true" />
               ) : (
@@ -65,35 +74,37 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
             </span>
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <CardTitle className="text-xl font-semibold text-slate-900">
+                <CardTitle className="text-xl font-semibold text-slate-900 dark:text-slate-100">
                   {state.profile.full_name}
                 </CardTitle>
-                <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100">
+                <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100 dark:bg-blue-950 dark:text-blue-200">
                   {isFamily ? "Common Family Account" : "Individual Account"}
                 </Badge>
               </div>
-              <p className="text-sm text-slate-600">{state.family.name}</p>
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                {state.family.name}
+              </p>
             </div>
           </CardHeader>
 
           <CardContent className="space-y-5 pt-4">
             <div className="space-y-3">
-              <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-                <Shield className="size-4 text-blue-600" aria-hidden="true" />
+              <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <Shield className="size-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
                 <span>What this account can do</span>
               </h2>
               <ul className="space-y-2.5">
                 {permissions.map((perm) => (
                   <li
                     key={perm.label}
-                    className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-3 text-sm sm:text-base text-slate-800"
+                    className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-3 text-sm sm:text-base text-slate-800 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-200"
                   >
                     {perm.allowed ? (
-                      <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                      <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
                         <Check className="size-3.5" aria-hidden="true" />
                       </span>
                     ) : (
-                      <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-600">
+                      <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
                         <X className="size-3.5" aria-hidden="true" />
                       </span>
                     )}
@@ -104,11 +115,11 @@ export default async function ProfilePage({ searchParams }: ProfilePageProps) {
             </div>
 
             {state.isPreviewMode && (
-              <div className="flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50/60 p-4 text-sm text-blue-900">
-                <Info className="mt-0.5 size-4 shrink-0 text-blue-600" />
+              <div className="flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50/60 p-4 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+                <Info className="mt-0.5 size-4 shrink-0 text-blue-600 dark:text-blue-400" />
                 <p>
                   Supabase authentication is not connected yet. Sign-in and live
-                  account sessions will be enabled in Phase 3.
+                  account sessions will be enabled once configured.
                 </p>
               </div>
             )}

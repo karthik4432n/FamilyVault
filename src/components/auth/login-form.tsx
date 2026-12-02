@@ -82,17 +82,17 @@ export function LoginForm({ isConfigured, nextPath = "/" }: LoginFormProps) {
   return (
     <div className="space-y-5">
       {!isConfigured && (
-        <div className="flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50/70 p-4 text-sm text-blue-900">
-          <Info className="mt-0.5 size-4 shrink-0 text-blue-600" />
+        <div className="flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50/70 p-4 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-200">
+          <Info className="mt-0.5 size-4 shrink-0 text-blue-600 dark:text-blue-400" />
           <div className="space-y-1">
             <p className="font-medium">Supabase configuration required</p>
-            <p className="text-blue-800/90">
+            <p className="text-blue-800/90 dark:text-blue-300/90">
               Add your Supabase credentials in{" "}
-              <code className="rounded bg-white px-1 py-0.5 text-xs">
+              <code className="rounded bg-white px-1 py-0.5 text-xs dark:bg-slate-900">
                 .env.local
               </code>{" "}
               (see{" "}
-              <code className="rounded bg-white px-1 py-0.5 text-xs">
+              <code className="rounded bg-white px-1 py-0.5 text-xs dark:bg-slate-900">
                 .env.local.example
               </code>
               ) to activate sign-in.
@@ -104,9 +104,9 @@ export function LoginForm({ isConfigured, nextPath = "/" }: LoginFormProps) {
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800"
+          className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-200"
         >
-          <AlertCircle className="mt-0.5 size-4 shrink-0 text-red-600" />
+          <AlertCircle className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
           <span>{errorMessage}</span>
         </div>
       )}
@@ -148,7 +148,7 @@ export function LoginForm({ isConfigured, nextPath = "/" }: LoginFormProps) {
               onClick={() => setShowPassword((prev) => !prev)}
               disabled={!isConfigured || isSubmitting}
               aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50"
+              className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
             >
               {showPassword ? (
                 <EyeOff className="size-4" aria-hidden="true" />

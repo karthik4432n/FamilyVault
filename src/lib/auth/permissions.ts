@@ -5,6 +5,7 @@ import {
   getAccessibleFamilyMembers,
   UnauthorizedError,
 } from "@/lib/auth/session";
+import { ALL_FAMILY_OWNER_OPTION } from "@/lib/constants";
 import {
   canDeleteDocument,
   canRenameDocument,
@@ -93,8 +94,13 @@ export async function resolveAuthorizedUploadOwner(params: {
   supabase: SupabaseClient;
   actor: ProfileRecord;
   requestedOwnerProfileId?: string | null;
-}): Promise<{ ownerProfileId: string; ownerName: string }> {
-  const { supabase, actor, requestedOwnerProfileId } = params;
+  shareWithFamily?: boolean;
+}): Promise<{
+  ownerProfileId: string;
+  ownerName: string;
+  isSharedWithFamily: boolean;
+}> {
+  const { supabase, actor, requestedOwnerProfileId, shareWithFamily } = params;
   const trimmedRequested = requestedOwnerProfileId?.trim() || "";
 
   if (actor.role === "individual") {
@@ -106,14 +112,26 @@ export async function resolveAuthorizedUploadOwner(params: {
     return {
       ownerProfileId: actor.id,
       ownerName: actor.full_name,
+      isSharedWithFamily: Boolean(shareWithFamily),
     };
   }
 
-  // Common family account must select an individual member inside the same family
+  // Common family account must select "all_family" or an individual member inside the same family
   if (!trimmedRequested) {
     throw new ValidationError(
       "Please select which family member this document belongs to."
     );
+  }
+
+  if (
+    trimmedRequested === ALL_FAMILY_OWNER_OPTION ||
+    trimmedRequested === actor.id
+  ) {
+    return {
+      ownerProfileId: actor.id,
+      ownerName: "All Family",
+      isSharedWithFamily: true,
+    };
   }
 
   const parsedUuid = uuidSchema.safeParse(trimmedRequested);
@@ -138,6 +156,7 @@ export async function resolveAuthorizedUploadOwner(params: {
   return {
     ownerProfileId: targetProfile.id,
     ownerName: targetProfile.full_name,
+    isSharedWithFamily: Boolean(shareWithFamily),
   };
 }
 
@@ -167,7 +186,7 @@ export async function authorizeDocumentAction(params: {
   const { data: doc, error } = await supabase
     .from("documents")
     .select(
-      "id, family_id, owner_profile_id, uploaded_by, original_filename, display_name, storage_path, mime_type, file_size, created_at, updated_at"
+      "id, family_id, owner_profile_id, uploaded_by, original_filename, display_name, storage_path, mime_type, file_size, is_shared_with_family, created_at, updated_at"
     )
     .eq("id", parsedId.data)
     .eq("family_id", actor.family_id)
@@ -236,11 +255,15 @@ export async function listAuthorizedDocuments(params: {
   for (const member of accessibleMembers) {
     memberNameById.set(member.id, member.full_name);
   }
-  memberNameById.set(actor.id, actor.full_name);
+  memberNameById.set(
+    actor.id,
+    actor.role === "family" ? "All Family" : actor.full_name
+  );
 
   if (
     actor.role === "family" &&
     ownerProfileId &&
+    ownerProfileId !== ALL_FAMILY_OWNER_OPTION &&
     !memberNameById.has(ownerProfileId)
   ) {
     throw new ForbiddenError(
@@ -251,15 +274,17 @@ export async function listAuthorizedDocuments(params: {
   let dbQuery = supabase
     .from("documents")
     .select(
-      "id, family_id, owner_profile_id, uploaded_by, original_filename, display_name, storage_path, mime_type, file_size, created_at, updated_at"
+      "id, family_id, owner_profile_id, uploaded_by, original_filename, display_name, storage_path, mime_type, file_size, is_shared_with_family, created_at, updated_at"
     )
     .eq("family_id", actor.family_id)
     .order("created_at", { ascending: false });
 
-  if (actor.role === "individual") {
-    dbQuery = dbQuery.eq("owner_profile_id", actor.id);
-  } else if (ownerProfileId) {
-    dbQuery = dbQuery.eq("owner_profile_id", ownerProfileId);
+  if (actor.role === "family" && ownerProfileId) {
+    if (ownerProfileId === ALL_FAMILY_OWNER_OPTION) {
+      dbQuery = dbQuery.eq("is_shared_with_family", true);
+    } else {
+      dbQuery = dbQuery.eq("owner_profile_id", ownerProfileId);
+    }
   }
 
   const { data: rows, error } = await dbQuery;
@@ -270,9 +295,12 @@ export async function listAuthorizedDocuments(params: {
   const q = query.toLowerCase();
 
   return ((rows ?? []) as DocumentRecord[])
+    .filter((doc) => canViewDocument(actor, doc))
     .map((doc) => ({
       ...doc,
-      owner_name: memberNameById.get(doc.owner_profile_id) ?? "Family Member",
+      owner_name:
+        memberNameById.get(doc.owner_profile_id) ??
+        (doc.is_shared_with_family ? "All Family" : "Family Member"),
     }))
     .filter((doc) => {
       if (!matchesFileCategory(doc.mime_type, doc.original_filename, fileType)) {
@@ -282,7 +310,8 @@ export async function listAuthorizedDocuments(params: {
       return (
         doc.display_name.toLowerCase().includes(q) ||
         doc.original_filename.toLowerCase().includes(q) ||
-        (actor.role === "family" && doc.owner_name.toLowerCase().includes(q))
+        (actor.role === "family" && doc.owner_name.toLowerCase().includes(q)) ||
+        (Boolean(doc.is_shared_with_family) && "all family".includes(q))
       );
     });
 }

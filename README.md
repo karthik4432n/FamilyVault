@@ -13,7 +13,7 @@ FamilyVault is a private, minimalist cloud locker built with Next.js, TypeScript
 
 ## Getting Started
 
-1. Follow [`docs/SUPABASE_SETUP.md`](./docs/SUPABASE_SETUP.md) to configure Supabase, run migrations `0001`–`0004`, and create `.env.local` from `.env.local.example`.
+1. Follow [`docs/SUPABASE_SETUP.md`](./docs/SUPABASE_SETUP.md) to configure Supabase, run migrations `0001`–`0005`, and create `.env.local` from `.env.local.example`.
 2. Review [`docs/PRODUCTION_CHECKLIST.md`](./docs/PRODUCTION_CHECKLIST.md) before deploying to Vercel.
 3. Install dependencies and start the development server:
 

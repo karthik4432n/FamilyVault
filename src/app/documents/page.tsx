@@ -3,6 +3,7 @@ import { Upload } from "lucide-react";
 import { AppShell } from "@/components/vault/app-shell";
 import { DocumentBrowser } from "@/components/vault/document-browser";
 import { buttonVariants } from "@/components/ui/button";
+import { ALL_FAMILY_OWNER_OPTION } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { getWorkspaceViewState } from "@/lib/workspace-state";
 
@@ -25,7 +26,9 @@ export default async function DocumentsPage({
       ? resolvedSearchParams.member
       : "all";
   const validInitialMember =
-    isFamily && state.familyMembers.some((m) => m.id === memberParam)
+    isFamily &&
+    (memberParam === ALL_FAMILY_OWNER_OPTION ||
+      state.familyMembers.some((m) => m.id === memberParam))
       ? memberParam
       : "all";
 
@@ -38,13 +41,13 @@ export default async function DocumentsPage({
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900">
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
               {isFamily ? "All Family Documents" : "My Documents"}
             </h1>
-            <p className="mt-1 text-base text-slate-600">
+            <p className="mt-1 text-base text-slate-600 dark:text-slate-400">
               {isFamily
                 ? "Browse, search, preview, rename, and download documents across your family."
-                : "Your private files — view, preview, rename, download, or delete anytime."}
+                : "Your private files and documents shared with all family members."}
             </p>
           </div>
 
@@ -63,6 +66,7 @@ export default async function DocumentsPage({
         <DocumentBrowser
           documents={state.documents}
           viewerRole={state.profile.role}
+          currentProfileId={state.profile.id}
           familyMembers={state.familyMembers}
           isPreviewMode={state.isPreviewMode}
           initialMemberFilter={validInitialMember}

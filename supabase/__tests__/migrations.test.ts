@@ -18,12 +18,17 @@ const migration4Path = path.resolve(
   process.cwd(),
   "supabase/migrations/0004_service_role_grants.sql"
 );
+const migration5Path = path.resolve(
+  process.cwd(),
+  "supabase/migrations/0005_shared_family_documents.sql"
+);
 
 describe("Supabase SQL migrations security & schema invariants", () => {
   const schemaSql = fs.readFileSync(migration1Path, "utf8");
   const rlsSql = fs.readFileSync(migration2Path, "utf8");
   const hardeningSql = fs.readFileSync(migration3Path, "utf8");
   const serviceGrantsSql = fs.readFileSync(migration4Path, "utf8");
+  const sharedDocsSql = fs.readFileSync(migration5Path, "utf8");
 
   it("defines required tables and roles constraint", () => {
     expect(schemaSql).toContain("CREATE TABLE IF NOT EXISTS public.families");
@@ -69,5 +74,7 @@ describe("Supabase SQL migrations security & schema invariants", () => {
     );
     expect(hardeningSql).toContain("private.current_family_id() IS NOT NULL");
     expect(serviceGrantsSql).toContain("TO service_role");
+    expect(sharedDocsSql).toContain("is_shared_with_family");
+    expect(sharedDocsSql).toContain("private.is_shared_document_object");
   });
 });

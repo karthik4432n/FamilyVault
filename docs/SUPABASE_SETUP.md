@@ -13,6 +13,7 @@ Open **SQL Editor** in your Supabase dashboard and run the migration files in or
 2. [`supabase/migrations/0002_rls_and_storage_policies.sql`](../supabase/migrations/0002_rls_and_storage_policies.sql)
 3. [`supabase/migrations/0003_permission_hardening.sql`](../supabase/migrations/0003_permission_hardening.sql)
 4. [`supabase/migrations/0004_service_role_grants.sql`](../supabase/migrations/0004_service_role_grants.sql)
+5. [`supabase/migrations/0005_shared_family_documents.sql`](../supabase/migrations/0005_shared_family_documents.sql)
 
 This creates:
 - `public.families`, `public.profiles`, `public.documents` with foreign keys, constraints, and immutability triggers.
