@@ -11,6 +11,7 @@ import {
   Users,
 } from "lucide-react";
 import { BrandLogo } from "@/components/vault/brand-logo";
+import { InstallAppTip } from "@/components/vault/install-app-tip";
 import { ThemeToggle } from "@/components/vault/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -201,6 +202,7 @@ export function AppShell({
 
       {/* Main Content */}
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 pb-28 sm:px-6 sm:py-8 md:pb-12">
+        <InstallAppTip />
         {children}
       </main>
 

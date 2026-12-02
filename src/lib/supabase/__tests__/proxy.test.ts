@@ -68,4 +68,13 @@ describe("Proxy session guard (updateSession)", () => {
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe("http://localhost:3000/");
   });
+
+  it("allows unauthenticated fetches to /manifest.webmanifest without redirecting", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: null } });
+    const req = new NextRequest("http://localhost:3000/manifest.webmanifest");
+    const res = await updateSession(req);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("location")).toBeNull();
+  });
 });
