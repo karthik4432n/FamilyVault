@@ -30,6 +30,7 @@ import {
   computeRenewalDelayMs,
   getFreshSignedDocumentUrl,
 } from "@/lib/signed-url-client";
+import { cn } from "@/lib/utils";
 import {
   isPreviewableMimeType,
   renameDocumentSchema,
@@ -64,6 +65,16 @@ export function DocumentPreviewDialog({
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const [mediaRetried, setMediaRetried] = useState(false);
+  const [loadedDimensions, setLoadedDimensions] = useState<{
+    docId: string;
+    width: number;
+    height: number;
+  } | null>(null);
+
+  const imageDimensions =
+    document && loadedDimensions?.docId === document.id
+      ? { width: loadedDimensions.width, height: loadedDimensions.height }
+      : null;
 
   useEffect(() => {
     if (!document || isPreviewMode || !canInlinePreview) {
@@ -132,6 +143,10 @@ export function DocumentPreviewDialog({
     }
   };
 
+  const isImagePreviewActive = Boolean(
+    !isLoadingPreview && !previewError && canInlinePreview && previewUrl && !isPdf
+  );
+
   return (
     <Dialog open={Boolean(document)} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto overflow-x-hidden sm:max-w-2xl rounded-2xl p-5 sm:p-6">
@@ -148,74 +163,127 @@ export function DocumentPreviewDialog({
               </DialogDescription>
             </DialogHeader>
 
-            <div className="my-2 flex min-h-[220px] items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-[#2e2e2e] dark:bg-black">
-              {isLoadingPreview && !previewUrl ? (
-                <div className="flex flex-col items-center gap-3 p-8 text-center text-slate-600 dark:text-zinc-300">
-                  <Loader2 className="size-8 animate-spin text-blue-600 dark:text-blue-400" />
-                  <p className="text-sm font-medium">Loading secure preview...</p>
-                </div>
-              ) : previewError ? (
-                <div className="flex max-w-md flex-col items-center gap-3 p-8 text-center">
-                  <DocumentIcon
-                    mimeType={document.mime_type}
-                    originalFilename={document.original_filename}
-                    size="lg"
+            {isImagePreviewActive && previewUrl ? (
+              <div className="my-2 flex w-full justify-center">
+                <div
+                  data-testid="image-preview-container"
+                  style={
+                    imageDimensions
+                      ? {
+                          aspectRatio: `${imageDimensions.width} / ${imageDimensions.height}`,
+                          width: `min(100%, ${Number(
+                            (
+                              (70 * imageDimensions.width) /
+                              imageDimensions.height
+                            ).toFixed(3)
+                          )}vh, ${imageDimensions.width}px)`,
+                          maxWidth: "min(92vw, 672px)",
+                          maxHeight: "70vh",
+                        }
+                      : undefined
+                  }
+                  className={cn(
+                    "relative overflow-hidden rounded-xl border border-slate-200 dark:border-[#2e2e2e]",
+                    !imageDimensions &&
+                      "flex min-h-[220px] w-full items-center justify-center bg-slate-50 dark:bg-black"
+                  )}
+                >
+                  {!imageDimensions && (
+                    <div className="flex flex-col items-center gap-3 p-8 text-center text-slate-600 dark:text-zinc-300">
+                      <Loader2 className="size-8 animate-spin text-blue-600 dark:text-blue-400" />
+                      <p className="text-sm font-medium">
+                        Loading secure preview...
+                      </p>
+                    </div>
+                  )}
+                  <Image
+                    src={previewUrl}
+                    alt={document.display_name}
+                    width={imageDimensions?.width ?? 1200}
+                    height={imageDimensions?.height ?? 900}
+                    sizes="(max-width: 768px) 92vw, 672px"
+                    unoptimized={
+                      previewUrl.startsWith("blob:") ||
+                      previewUrl.startsWith("data:")
+                    }
+                    onLoad={(event) => {
+                      const { naturalWidth, naturalHeight } =
+                        event.currentTarget;
+                      if (naturalWidth > 0 && naturalHeight > 0) {
+                        setLoadedDimensions({
+                          docId: document.id,
+                          width: naturalWidth,
+                          height: naturalHeight,
+                        });
+                      }
+                    }}
+                    onError={handleMediaError}
+                    className={cn(
+                      "block h-full w-full object-contain",
+                      !imageDimensions &&
+                        "pointer-events-none absolute inset-0 opacity-0"
+                    )}
                   />
-                  <p className="text-sm text-slate-700 dark:text-zinc-300">{previewError}</p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleManualRetry}
-                    className="h-10 rounded-xl px-4 text-sm font-medium"
-                  >
-                    <RefreshCw className="size-4" aria-hidden="true" />
-                    <span>Retry Preview</span>
-                  </Button>
                 </div>
-              ) : canInlinePreview && previewUrl ? (
-                isPdf ? (
+              </div>
+            ) : (
+              <div className="my-2 flex min-h-[220px] items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-[#2e2e2e] dark:bg-black">
+                {isLoadingPreview && !previewUrl ? (
+                  <div className="flex flex-col items-center gap-3 p-8 text-center text-slate-600 dark:text-zinc-300">
+                    <Loader2 className="size-8 animate-spin text-blue-600 dark:text-blue-400" />
+                    <p className="text-sm font-medium">
+                      Loading secure preview...
+                    </p>
+                  </div>
+                ) : previewError ? (
+                  <div className="flex max-w-md flex-col items-center gap-3 p-8 text-center">
+                    <DocumentIcon
+                      mimeType={document.mime_type}
+                      originalFilename={document.original_filename}
+                      size="lg"
+                    />
+                    <p className="text-sm text-slate-700 dark:text-zinc-300">
+                      {previewError}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleManualRetry}
+                      className="h-10 rounded-xl px-4 text-sm font-medium"
+                    >
+                      <RefreshCw className="size-4" aria-hidden="true" />
+                      <span>Retry Preview</span>
+                    </Button>
+                  </div>
+                ) : canInlinePreview && previewUrl && isPdf ? (
                   <iframe
                     src={previewUrl}
                     title={document.display_name}
                     className="h-[60vh] w-full bg-white"
                   />
                 ) : (
-                  <Image
-                    src={previewUrl}
-                    alt={document.display_name}
-                    width={1200}
-                    height={900}
-                    sizes="(max-width: 768px) 92vw, 672px"
-                    unoptimized={
-                      previewUrl.startsWith("blob:") ||
-                      previewUrl.startsWith("data:")
-                    }
-                    onError={handleMediaError}
-                    className="max-h-[60vh] w-auto object-contain"
-                  />
-                )
-              ) : (
-                <div className="flex max-w-md flex-col items-center gap-3 p-8 text-center">
-                  <DocumentIcon
-                    mimeType={document.mime_type}
-                    originalFilename={document.original_filename}
-                    size="lg"
-                  />
-                  {isPreviewMode && canInlinePreview ? (
-                    <p className="text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-                      Preview mode: live PDF and image previews load via
-                      auto-renewing short-lived signed URLs once Supabase Storage
-                      is connected.
-                    </p>
-                  ) : (
-                    <p className="text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-                      In-browser preview is available for PDF and image files.
-                      Download this original file to open it on your device.
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
+                  <div className="flex max-w-md flex-col items-center gap-3 p-8 text-center">
+                    <DocumentIcon
+                      mimeType={document.mime_type}
+                      originalFilename={document.original_filename}
+                      size="lg"
+                    />
+                    {isPreviewMode && canInlinePreview ? (
+                      <p className="text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
+                        Preview mode: live PDF and image previews load via
+                        auto-renewing short-lived signed URLs once Supabase
+                        Storage is connected.
+                      </p>
+                    ) : (
+                      <p className="text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
+                        In-browser preview is available for PDF and image files.
+                        Download this original file to open it on your device.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             <DialogFooter className="mx-0 mb-0 bg-transparent border-t-0 p-0 mt-2 sm:justify-between">
               <Button
