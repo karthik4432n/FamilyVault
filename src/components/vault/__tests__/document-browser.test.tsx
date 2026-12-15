@@ -3,11 +3,17 @@ import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockRefresh = vi.fn();
+const mockPdfGetDocument = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     refresh: mockRefresh,
   }),
+}));
+
+vi.mock("pdfjs-dist", () => ({
+  GlobalWorkerOptions: { workerSrc: "" },
+  getDocument: (...args: unknown[]) => mockPdfGetDocument(...args),
 }));
 
 import { DocumentBrowser } from "@/components/vault/document-browser";
@@ -20,6 +26,27 @@ describe("DocumentBrowser", () => {
     vi.clearAllMocks();
     vi.restoreAllMocks();
     vi.useRealTimers();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      {} as CanvasRenderingContext2D
+    );
+    mockPdfGetDocument.mockReturnValue({
+      promise: Promise.resolve({
+        numPages: 2,
+        getPage: vi.fn(async () => ({
+          getViewport: ({ scale }: { scale: number }) => ({
+            width: 400 * scale,
+            height: 600 * scale,
+            scale,
+          }),
+          render: () => ({
+            promise: Promise.resolve(),
+            cancel: vi.fn(),
+          }),
+        })),
+        destroy: vi.fn(async () => {}),
+      }),
+      destroy: vi.fn(),
+    });
   });
   it("hides family member filters and member badges for individual accounts and exposes Delete", () => {
     const state = getPreviewWorkspaceState("individual");
@@ -143,7 +170,7 @@ describe("DocumentBrowser", () => {
   });
 
   it("loads signed preview URL and automatically renews it before expiration", async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
 
     const state = getPreviewWorkspaceState("individual");
@@ -184,24 +211,20 @@ describe("DocumentBrowser", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^preview$/i }));
 
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    const iframe = screen.getByTitle(pdfOnly[0].display_name);
-    expect(iframe).toHaveAttribute("src", "https://signed.example/preview-1");
+    expect(await screen.findByText("Page 1 of 2")).toBeInTheDocument();
+    expect(mockPdfGetDocument).toHaveBeenCalledTimes(1);
 
     // Advance timer to 45s renewal threshold
     await act(async () => {
-      vi.advanceTimersByTime(45_000);
-      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(45_000);
     });
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(screen.getByTitle(pdfOnly[0].display_name)).toHaveAttribute(
-      "src",
-      "https://signed.example/preview-2"
-    );
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+    // Viewer stays mounted on Page 1 of 2 without restarting PDF load
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    expect(mockPdfGetDocument).toHaveBeenCalledTimes(1);
   });
 
   it("shows fallback download view without calling preview signed-url for DOCX files", () => {

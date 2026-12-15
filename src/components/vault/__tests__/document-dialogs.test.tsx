@@ -1,5 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mockPdfGetDocument = vi.fn();
+vi.mock("pdfjs-dist", () => ({
+  GlobalWorkerOptions: { workerSrc: "" },
+  getDocument: (...args: unknown[]) => mockPdfGetDocument(...args),
+}));
+
 import { DocumentPreviewDialog } from "@/components/vault/document-dialogs";
 import { getPreviewWorkspaceState } from "@/lib/preview-data";
 import { clearSignedUrlCache } from "@/lib/signed-url-client";
@@ -214,5 +221,50 @@ describe("DocumentPreviewDialog adaptive image sizing", () => {
       await screen.findByText(/preview link expired or could not be displayed/i)
     ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("renders PDF preview with pdf.js and shows Open PDF + Download Original File fallback on failure", async () => {
+    const state = getPreviewWorkspaceState("individual");
+    const pdfDoc = state.documents[0];
+
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      {} as CanvasRenderingContext2D
+    );
+
+    mockPdfGetDocument.mockImplementation(() => ({
+      promise: Promise.reject(new Error("Unable to parse PDF")),
+      destroy: vi.fn(),
+    }));
+
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        url: `https://project.supabase.co/storage/v1/object/sign/${pdfDoc.storage_path}?token=pdf-tok`,
+        expiresAt: Date.now() + 60_000,
+        ttlSeconds: 60,
+        filename: pdfDoc.original_filename,
+        mimeType: "application/pdf",
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <DocumentPreviewDialog
+        document={pdfDoc}
+        viewerRole="individual"
+        isPreviewMode={false}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+      />
+    );
+
+    const openPdfLink = await screen.findByRole("link", { name: /open pdf/i });
+    expect(openPdfLink).toHaveAttribute(
+      "href",
+      `https://project.supabase.co/storage/v1/object/sign/${pdfDoc.storage_path}?token=pdf-tok`
+    );
+    expect(
+      screen.getByRole("button", { name: /download original file/i })
+    ).toBeInTheDocument();
   });
 });

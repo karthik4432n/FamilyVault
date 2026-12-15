@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import { Download, Loader2, RefreshCw } from "lucide-react";
 import { DocumentIcon } from "@/components/vault/document-icon";
@@ -45,6 +46,22 @@ interface PreviewDialogProps {
   onClose: () => void;
   onDownload: (doc: DocumentWithOwner) => void;
 }
+
+const PdfPreviewViewer = dynamic(
+  () =>
+    import("@/components/vault/pdf-preview-viewer").then(
+      (mod) => mod.PdfPreviewViewer
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex min-h-[240px] w-full flex-col items-center justify-center gap-3 p-8 text-center text-slate-600 dark:text-zinc-300">
+        <Loader2 className="size-8 animate-spin text-blue-600 dark:text-blue-400" />
+        <p className="text-sm font-medium">Loading PDF viewer...</p>
+      </div>
+    ),
+  }
+);
 
 export function DocumentPreviewDialog({
   document,
@@ -149,6 +166,23 @@ export function DocumentPreviewDialog({
       setPreviewError("Preview link expired or could not be displayed.");
     }
   };
+
+  const handleRequestFreshPdfUrl = useCallback(async (): Promise<
+    string | null
+  > => {
+    if (!document || isPreviewMode) {
+      return null;
+    }
+    try {
+      const res = await getFreshSignedDocumentUrl(document.id, "preview", {
+        forceRefresh: true,
+      });
+      setPreviewUrl(res.url);
+      return res.url;
+    } catch {
+      return null;
+    }
+  }, [document, isPreviewMode]);
 
   const isImagePreviewActive = Boolean(
     !isLoadingPreview && !previewError && canInlinePreview && previewUrl && !isPdf
@@ -261,10 +295,12 @@ export function DocumentPreviewDialog({
                     </Button>
                   </div>
                 ) : canInlinePreview && previewUrl && isPdf ? (
-                  <iframe
-                    src={previewUrl}
-                    title={document.display_name}
-                    className="h-[60vh] w-full bg-white"
+                  <PdfPreviewViewer
+                    key={document.id}
+                    documentId={document.id}
+                    documentTitle={document.display_name}
+                    previewUrl={previewUrl}
+                    onRequestFreshUrl={handleRequestFreshPdfUrl}
                   />
                 ) : (
                   <div className="flex max-w-md flex-col items-center gap-3 p-8 text-center">
