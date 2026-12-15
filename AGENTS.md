@@ -10,6 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Workflow rules
 
+- Activate this project in Serena first, read its memories, and use Serena symbol tools for small changes instead of reading whole files.
 - Read .agents/rules/project-memory.md before code changes; do not scan the whole repo.
 - For a small change, open only the relevant files named in the memory map; search with rg instead of reading many files.
 - After a structural change, update the memory file in the same commit; keep it under 150 lines.
