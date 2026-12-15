@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockRequireAuth = vi.fn();
 const mockIsConfigured = vi.fn();
@@ -72,15 +72,43 @@ const externalProfile: ProfileRecord = {
   created_at: "2026-01-01T00:00:00Z",
 };
 
+function defaultHeaderBytesForMime(mimeType: string): Uint8Array {
+  switch (mimeType) {
+    case "image/jpeg":
+      return new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    case "image/png":
+      return new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+    case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+      return new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]);
+    case "application/pdf":
+    default:
+      return new TextEncoder().encode("%PDF-1.4\n%fake\n");
+  }
+}
+
 function createDirectUploadSupabaseMock(options?: {
   targetProfileLookup?: ProfileRecord | null;
   signedUploadError?: { message: string } | null;
-  objectInfo?: { size?: number; contentType?: string } | null;
+  objectInfo?: { size?: unknown; contentType?: unknown } | null;
   objectInfoError?: { message: string } | null;
+  signedReadError?: { message: string } | null;
+  headerBytes?: Uint8Array;
   existingDoc?: { id: string } | null;
   existingDocError?: { message: string } | null;
-  insertError?: { message: string } | null;
+  existingDocResults?: Array<{
+    data: { id: string } | null;
+    error?: { message: string } | null;
+  }>;
+  insertError?: { message: string; code?: string } | null;
 }) {
+  const effectiveContentType =
+    typeof options?.objectInfo?.contentType === "string"
+      ? options.objectInfo.contentType
+      : "application/pdf";
+  const headerBytes =
+    options?.headerBytes ?? defaultHeaderBytesForMime(effectiveContentType);
+
   const createSignedUploadUrl = vi.fn(async (path: string) => {
     if (options?.signedUploadError) {
       return { data: null, error: options.signedUploadError };
@@ -102,6 +130,14 @@ function createDirectUploadSupabaseMock(options?: {
         error: options?.objectInfoError ?? { message: "NoSuchKey" },
       };
     }
+    const size =
+      options?.objectInfo && "size" in options.objectInfo
+        ? options.objectInfo.size
+        : 1024;
+    const contentType =
+      options?.objectInfo && "contentType" in options.objectInfo
+        ? options.objectInfo.contentType
+        : "application/pdf";
     return {
       data: {
         id: "obj-1",
@@ -109,11 +145,33 @@ function createDirectUploadSupabaseMock(options?: {
         name: path,
         bucket_id: STORAGE_BUCKET_NAME,
         created_at: "2026-12-15T07:00:00Z",
-        size: options?.objectInfo?.size ?? 1024,
-        content_type: options?.objectInfo?.contentType ?? "application/pdf",
+        size,
+        contentType,
       },
       error: null,
     };
+  });
+
+  const createSignedUrl = vi.fn(async (path: string) => {
+    if (options?.signedReadError) {
+      return { data: null, error: options.signedReadError };
+    }
+    return {
+      data: {
+        signedUrl: `https://project.supabase.co/storage/v1/object/sign/${STORAGE_BUCKET_NAME}/${path}?token=read-tok`,
+      },
+      error: null,
+    };
+  });
+
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = typeof input === "string" ? input : input.toString();
+    if (!url.includes("/storage/v1/object/sign/")) {
+      return new Response("Not Found", { status: 404 });
+    }
+    const headers = init?.headers as Record<string, string> | undefined;
+    expect(headers?.Range).toBe("bytes=0-1023");
+    return new Response(new Uint8Array(headerBytes), { status: 206 });
   });
 
   const storageRemove = vi.fn(async () => ({ error: null }));
@@ -138,12 +196,19 @@ function createDirectUploadSupabaseMock(options?: {
     };
   });
 
+  const docSelectQueue = [...(options?.existingDocResults ?? [])];
   const docSelectChain: Record<string, unknown> = {};
   docSelectChain.eq = vi.fn(() => docSelectChain);
-  docSelectChain.maybeSingle = vi.fn(async () => ({
-    data: options?.existingDoc ?? null,
-    error: options?.existingDocError ?? null,
-  }));
+  docSelectChain.maybeSingle = vi.fn(async () => {
+    if (docSelectQueue.length > 0) {
+      const next = docSelectQueue.shift()!;
+      return { data: next.data, error: next.error ?? null };
+    }
+    return {
+      data: options?.existingDoc ?? null,
+      error: options?.existingDocError ?? null,
+    };
+  });
 
   const profileChain: Record<string, unknown> = {};
   profileChain.select = vi.fn(() => profileChain);
@@ -167,12 +232,14 @@ function createDirectUploadSupabaseMock(options?: {
       storage: {
         from: vi.fn(() => ({
           createSignedUploadUrl,
+          createSignedUrl,
           info: storageInfo,
           remove: storageRemove,
         })),
       },
     },
     createSignedUploadUrl,
+    createSignedUrl,
     storageInfo,
     storageRemove,
     docInsert,
@@ -192,6 +259,10 @@ describe("Direct-to-Supabase signed upload & finalize API", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockIsConfigured.mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("rejects unauthenticated callers on upload-url and finalize with 401", async () => {
@@ -665,6 +736,256 @@ describe("Direct-to-Supabase signed upload & finalize API", () => {
     );
     expect(resSpoofedOwner.status).toBe(403);
     expect(mockFamilyOther.storageRemove).not.toHaveBeenCalled();
+    expect(mockCreateAdminClient).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-numeric or mismatched stored file size with 400 and cleans up orphan without inserting", async () => {
+    mockRequireAuth.mockResolvedValue({ profile: dadProfile });
+
+    // Non-numeric objectInfo.size (must NOT fall back to client plan.fileSize)
+    const mockMissingSize = createDirectUploadSupabaseMock({
+      objectInfo: { size: undefined, contentType: "application/pdf" },
+    });
+    mockCreateServerClient.mockResolvedValue(mockMissingSize.client);
+
+    const prep1 = await (
+      await prepareUploadUrlPost(
+        jsonRequest("http://localhost/api/documents/upload-url", "POST", {
+          filename: "tax.pdf",
+          mimeType: "application/pdf",
+          fileSize: 1024,
+        })
+      )
+    ).json();
+
+    const finMissingSize = await finalizeDocumentPost(
+      jsonRequest("http://localhost/api/documents", "POST", {
+        documentId: prep1.documentId,
+        storagePath: prep1.storagePath,
+        originalFilename: "tax.pdf",
+        mimeType: "application/pdf",
+        fileSize: 1024,
+      })
+    );
+    expect(finMissingSize.status).toBe(400);
+    expect(mockMissingSize.docInsert).not.toHaveBeenCalled();
+    expect(mockMissingSize.storageRemove).toHaveBeenCalledWith([prep1.storagePath]);
+
+    // Size mismatch between Storage objectInfo.size and planned fileSize
+    const mockSizeMismatch = createDirectUploadSupabaseMock({
+      objectInfo: { size: 4096, contentType: "application/pdf" },
+    });
+    mockCreateServerClient.mockResolvedValue(mockSizeMismatch.client);
+
+    const prep2 = await (
+      await prepareUploadUrlPost(
+        jsonRequest("http://localhost/api/documents/upload-url", "POST", {
+          filename: "tax.pdf",
+          mimeType: "application/pdf",
+          fileSize: 1024,
+        })
+      )
+    ).json();
+
+    const finMismatch = await finalizeDocumentPost(
+      jsonRequest("http://localhost/api/documents", "POST", {
+        documentId: prep2.documentId,
+        storagePath: prep2.storagePath,
+        originalFilename: "tax.pdf",
+        mimeType: "application/pdf",
+        fileSize: 1024,
+      })
+    );
+    expect(finMismatch.status).toBe(400);
+    expect(mockSizeMismatch.docInsert).not.toHaveBeenCalled();
+    expect(mockSizeMismatch.storageRemove).toHaveBeenCalledWith([prep2.storagePath]);
+  });
+
+  it("rejects objectInfo.contentType mismatch with 400 and cleans up orphan without inserting", async () => {
+    mockRequireAuth.mockResolvedValue({ profile: dadProfile });
+    const mockMimeMismatch = createDirectUploadSupabaseMock({
+      objectInfo: { size: 1024, contentType: "image/jpeg" },
+      headerBytes: new TextEncoder().encode("%PDF-1.4\n"),
+    });
+    mockCreateServerClient.mockResolvedValue(mockMimeMismatch.client);
+
+    const prep = await (
+      await prepareUploadUrlPost(
+        jsonRequest("http://localhost/api/documents/upload-url", "POST", {
+          filename: "report.pdf",
+          mimeType: "application/pdf",
+          fileSize: 1024,
+        })
+      )
+    ).json();
+
+    const finRes = await finalizeDocumentPost(
+      jsonRequest("http://localhost/api/documents", "POST", {
+        documentId: prep.documentId,
+        storagePath: prep.storagePath,
+        originalFilename: "report.pdf",
+        mimeType: "application/pdf",
+        fileSize: 1024,
+      })
+    );
+    expect(finRes.status).toBe(400);
+    expect(mockMimeMismatch.docInsert).not.toHaveBeenCalled();
+    expect(mockMimeMismatch.storageRemove).toHaveBeenCalledWith([prep.storagePath]);
+  });
+
+  it("rejects spoofed file signature bytes (e.g. PDF name with executable/HTML bytes) with 400 and cleans up orphan", async () => {
+    mockRequireAuth.mockResolvedValue({ profile: dadProfile });
+    const mockSpoofedBytes = createDirectUploadSupabaseMock({
+      objectInfo: { size: 1024, contentType: "application/pdf" },
+      headerBytes: new TextEncoder().encode("<html><script>alert(1)</script></html>"),
+    });
+    mockCreateServerClient.mockResolvedValue(mockSpoofedBytes.client);
+
+    const prep = await (
+      await prepareUploadUrlPost(
+        jsonRequest("http://localhost/api/documents/upload-url", "POST", {
+          filename: "statement.pdf",
+          mimeType: "application/pdf",
+          fileSize: 1024,
+        })
+      )
+    ).json();
+
+    const finRes = await finalizeDocumentPost(
+      jsonRequest("http://localhost/api/documents", "POST", {
+        documentId: prep.documentId,
+        storagePath: prep.storagePath,
+        originalFilename: "statement.pdf",
+        mimeType: "application/pdf",
+        fileSize: 1024,
+      })
+    );
+    expect(finRes.status).toBe(400);
+    expect(mockSpoofedBytes.docInsert).not.toHaveBeenCalled();
+    expect(mockSpoofedBytes.storageRemove).toHaveBeenCalledWith([prep.storagePath]);
+  });
+
+  it("accepts valid DOCX and XLSX ZIP signatures on finalize", async () => {
+    mockRequireAuth.mockResolvedValue({ profile: dadProfile });
+
+    for (const sample of [
+      {
+        filename: "letter.docx",
+        mimeType:
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      },
+      {
+        filename: "budget.xlsx",
+        mimeType:
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      },
+    ]) {
+      const mockOffice = createDirectUploadSupabaseMock({
+        objectInfo: { size: 2048, contentType: sample.mimeType },
+        headerBytes: new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]),
+      });
+      mockCreateServerClient.mockResolvedValue(mockOffice.client);
+
+      const prep = await (
+        await prepareUploadUrlPost(
+          jsonRequest("http://localhost/api/documents/upload-url", "POST", {
+            filename: sample.filename,
+            mimeType: sample.mimeType,
+            fileSize: 2048,
+          })
+        )
+      ).json();
+
+      const finRes = await finalizeDocumentPost(
+        jsonRequest("http://localhost/api/documents", "POST", {
+          documentId: prep.documentId,
+          storagePath: prep.storagePath,
+          originalFilename: sample.filename,
+          mimeType: sample.mimeType,
+          fileSize: 2048,
+        })
+      );
+      expect(finRes.status).toBe(201);
+      expect(mockOffice.docInsert).toHaveBeenCalledTimes(1);
+      expect(mockOffice.storageRemove).not.toHaveBeenCalled();
+    }
+  });
+
+  it("never deletes Storage object if document is already committed when finalize is called (409)", async () => {
+    mockRequireAuth.mockResolvedValue({ profile: dadProfile });
+    const mockAlreadyCommitted = createDirectUploadSupabaseMock({
+      existingDoc: { id: "dddddddd-dddd-4ddd-8ddd-ddddddddddd9" },
+      objectInfo: { size: 999999, contentType: "image/jpeg" },
+    });
+    mockCreateServerClient.mockResolvedValue(mockAlreadyCommitted.client);
+
+    const existingPath = `${familyA}/${dadProfile.id}/dddddddd-dddd-4ddd-8ddd-ddddddddddd9/passport.pdf`;
+    const finRes = await finalizeDocumentPost(
+      jsonRequest("http://localhost/api/documents", "POST", {
+        documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd9",
+        storagePath: existingPath,
+        originalFilename: "passport.pdf",
+        mimeType: "application/pdf",
+        fileSize: 1024,
+      })
+    );
+    expect(finRes.status).toBe(409);
+    expect(mockAlreadyCommitted.docInsert).not.toHaveBeenCalled();
+    expect(mockAlreadyCommitted.storageRemove).not.toHaveBeenCalled();
+    expect(mockCreateAdminClient).not.toHaveBeenCalled();
+  });
+
+  it("aborts orphan cleanup inside rejectWithOrphanCleanup if a concurrent commit occurs (409) or re-check fails (502)", async () => {
+    mockRequireAuth.mockResolvedValue({ profile: dadProfile });
+
+    // Case 1: Concurrent commit lands between initial check and cleanup re-check -> 409, no Storage deletion
+    const mockRaceCommitted = createDirectUploadSupabaseMock({
+      existingDocResults: [
+        { data: null, error: null },
+        { data: { id: "dddddddd-dddd-4ddd-8ddd-ddddddddddd8" }, error: null },
+      ],
+      objectInfo: { size: 4096, contentType: "application/pdf" },
+    });
+    mockCreateServerClient.mockResolvedValue(mockRaceCommitted.client);
+
+    const racePath1 = `${familyA}/${dadProfile.id}/dddddddd-dddd-4ddd-8ddd-ddddddddddd8/passport.pdf`;
+    const resRace409 = await finalizeDocumentPost(
+      jsonRequest("http://localhost/api/documents", "POST", {
+        documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd8",
+        storagePath: racePath1,
+        originalFilename: "passport.pdf",
+        mimeType: "application/pdf",
+        fileSize: 1024,
+      })
+    );
+    expect(resRace409.status).toBe(409);
+    expect(mockRaceCommitted.docInsert).not.toHaveBeenCalled();
+    expect(mockRaceCommitted.storageRemove).not.toHaveBeenCalled();
+    expect(mockCreateAdminClient).not.toHaveBeenCalled();
+
+    // Case 2: Re-check DB lookup errors inside rejectWithOrphanCleanup -> 502, no Storage deletion
+    const mockRaceLookupErr = createDirectUploadSupabaseMock({
+      existingDocResults: [
+        { data: null, error: null },
+        { data: null, error: { message: "Connection reset" } },
+      ],
+      objectInfo: { size: 4096, contentType: "application/pdf" },
+    });
+    mockCreateServerClient.mockResolvedValue(mockRaceLookupErr.client);
+
+    const racePath2 = `${familyA}/${dadProfile.id}/dddddddd-dddd-4ddd-8ddd-ddddddddddd7/passport.pdf`;
+    const resRace502 = await finalizeDocumentPost(
+      jsonRequest("http://localhost/api/documents", "POST", {
+        documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd7",
+        storagePath: racePath2,
+        originalFilename: "passport.pdf",
+        mimeType: "application/pdf",
+        fileSize: 1024,
+      })
+    );
+    expect(resRace502.status).toBe(502);
+    expect(mockRaceLookupErr.docInsert).not.toHaveBeenCalled();
+    expect(mockRaceLookupErr.storageRemove).not.toHaveBeenCalled();
     expect(mockCreateAdminClient).not.toHaveBeenCalled();
   });
 });

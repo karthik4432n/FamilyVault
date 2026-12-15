@@ -1,6 +1,6 @@
 // @vitest-environment node
 import crypto from "node:crypto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockRequireAuth = vi.fn();
 const mockIsConfigured = vi.fn();
@@ -171,7 +171,7 @@ function createStatefulVaultMock() {
           data: {
             name: storagePath,
             size: obj.bytes.byteLength,
-            content_type: obj.contentType,
+            contentType: obj.contentType,
           },
           error: null,
         };
@@ -213,9 +213,33 @@ describe("Original file byte-for-byte & metadata preservation lifecycle", () => 
     mockRequireAuth.mockResolvedValue({ profile: dadProfile });
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("preserves exact file bytes, MIME type, and original filename across upload, rename, and signed download", async () => {
     const vault = createStatefulVaultMock();
     mockCreateServerClient.mockResolvedValue(vault.client);
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const match = url.match(/\/object\/sign\/([^?]+)/);
+      const storagePath = match?.[1];
+      const obj = storagePath ? vault.storageObjects.get(storagePath) : undefined;
+      if (!obj) {
+        return new Response("Not Found", { status: 404 });
+      }
+      const rangeHeader =
+        init?.headers && !Array.isArray(init.headers)
+          ? (init.headers as Record<string, string>).Range ??
+            (init.headers as Record<string, string>).range
+          : undefined;
+      let slice = obj.bytes;
+      if (rangeHeader === "bytes=0-1023") {
+        slice = obj.bytes.subarray(0, 1024);
+      }
+      return new Response(new Uint8Array(slice), { status: 206 });
+    });
 
     // High-entropy binary payload (5.26 MB) with JPG header (no compression/alteration permitted)
     const originalBytes = new Uint8Array(5_515_510);

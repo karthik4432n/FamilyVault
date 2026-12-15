@@ -192,9 +192,14 @@ describe("UploadForm", () => {
     expect(mockUploadToSignedUrl).toHaveBeenCalledWith(
       "fam/dad/doc1/family-trip.jpg",
       "signed-upload-token",
-      largeJpg,
+      expect.any(File),
       { contentType: "image/jpeg" }
     );
+    const passedFile = mockUploadToSignedUrl.mock.calls[0][2] as File;
+    expect(passedFile.name).toBe(largeJpg.name);
+    expect(passedFile.size).toBe(largeJpg.size);
+    expect(passedFile.type).toBe("image/jpeg");
+    expect(passedFile.lastModified).toBe(largeJpg.lastModified);
 
     resolveUpload({ data: { path: "fam/dad/doc1/family-trip.jpg" }, error: null });
 
@@ -363,5 +368,81 @@ describe("UploadForm", () => {
     const finBody = JSON.parse(fetchMock.mock.calls[1][1].body as string);
     expect(finBody.shareWithFamily).toBe(true);
     expect(finBody.ownerProfileId).toBeUndefined();
+  });
+
+  it("wraps mobile uploads with canonical mimeType while preserving exact file bytes", async () => {
+    const state = getPreviewWorkspaceState("individual");
+    const zipBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0xaa, 0xbb]);
+    const mobileDocx = new File([zipBytes], "mobile-scan.docx", {
+      type: "",
+      lastModified: 1700000000000,
+    });
+    const canonicalDocxMime =
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+    mockUploadToSignedUrl.mockResolvedValue({
+      data: { path: "fam/dad/doc4/mobile-scan.docx" },
+      error: null,
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd4",
+          storagePath: "fam/dad/doc4/mobile-scan.docx",
+          token: "tok-4",
+          signedUrl: "https://project.supabase.co/upload",
+          ownerProfileId: state.profile.id,
+          ownerName: "Dad",
+          isSharedWithFamily: false,
+          originalFilename: "mobile-scan.docx",
+          displayName: "mobile-scan.docx",
+          mimeType: canonicalDocxMime,
+          fileSize: mobileDocx.size,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          document: {
+            id: "dddddddd-dddd-4ddd-8ddd-ddddddddddd4",
+            display_name: "mobile-scan.docx",
+          },
+        }),
+      });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { container } = render(
+      <UploadForm
+        profile={state.profile}
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+        backHref="/documents"
+      />
+    );
+
+    const fileInput = container.querySelector(
+      "#document-file-input"
+    ) as HTMLInputElement;
+    fireEvent.change(fileInput, { target: { files: [mobileDocx] } });
+    fireEvent.click(screen.getByRole("button", { name: /save document/i }));
+
+    await waitFor(() => {
+      expect(mockUploadToSignedUrl).toHaveBeenCalledTimes(1);
+    });
+
+    const uploadedFile = mockUploadToSignedUrl.mock.calls[0][2] as File;
+    expect(uploadedFile).toBeInstanceOf(File);
+    expect(uploadedFile.name).toBe("mobile-scan.docx");
+    expect(uploadedFile.type).toBe(canonicalDocxMime);
+    expect(uploadedFile.size).toBe(zipBytes.byteLength);
+    expect(uploadedFile.lastModified).toBe(1700000000000);
+    expect(new Uint8Array(await uploadedFile.arrayBuffer())).toEqual(zipBytes);
+    expect(mockUploadToSignedUrl.mock.calls[0][3]).toEqual({
+      contentType: canonicalDocxMime,
+    });
   });
 });

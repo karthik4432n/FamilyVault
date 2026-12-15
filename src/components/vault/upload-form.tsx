@@ -239,13 +239,18 @@ export function UploadForm({
       setUploadProgress(45);
 
       // Step 2: Upload raw untouched file bytes directly from browser to Supabase Storage
+      const uploadFile = new File([selectedFile], selectedFile.name, {
+        type: preparedUpload.mimeType,
+        lastModified: selectedFile.lastModified,
+      });
+
       const supabase = createSupabaseBrowserClient();
       const { error: storageError } = await supabase.storage
         .from(STORAGE_BUCKET_NAME)
         .uploadToSignedUrl(
           preparedUpload.storagePath,
           preparedUpload.token,
-          selectedFile,
+          uploadFile,
           { contentType: preparedUpload.mimeType }
         );
 
