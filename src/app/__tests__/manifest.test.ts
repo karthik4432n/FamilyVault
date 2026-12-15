@@ -19,6 +19,11 @@ describe("PWA web app manifest", () => {
 
     const icons = result.icons ?? [];
     expect(icons).toHaveLength(3);
+    expect(icons.map((i) => i.src)).toEqual([
+      "/FamilyVault-logo-pack/icon-192.png",
+      "/FamilyVault-logo-pack/icon-512.png",
+      "/FamilyVault-logo-pack/icon-maskable-512.png",
+    ]);
     expect(icons.map((i) => i.sizes)).toEqual(["192x192", "512x512", "512x512"]);
     expect(icons.some((i) => i.purpose === "maskable")).toBe(true);
 
@@ -28,11 +33,13 @@ describe("PWA web app manifest", () => {
       expect(fs.statSync(filePath).size).toBeGreaterThan(100);
     }
 
-    const appleIconPath = path.join(
-      process.cwd(),
-      "public/icons/apple-touch-icon.png"
-    );
-    expect(fs.existsSync(appleIconPath)).toBe(true);
-    expect(fs.statSync(appleIconPath).size).toBeGreaterThan(100);
+    for (const extraAsset of [
+      "FamilyVault-logo-pack/apple-touch-icon.png",
+      "FamilyVault-logo-pack/favicon-32.png",
+    ]) {
+      const assetPath = path.join(process.cwd(), "public", extraAsset);
+      expect(fs.existsSync(assetPath)).toBe(true);
+      expect(fs.statSync(assetPath).size).toBeGreaterThan(100);
+    }
   });
 });

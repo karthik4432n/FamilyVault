@@ -13,19 +13,19 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#242424",
     icons: [
       {
-        src: "/icons/icon-192x192.png",
+        src: "/FamilyVault-logo-pack/icon-192.png",
         sizes: "192x192",
         type: "image/png",
         purpose: "any",
       },
       {
-        src: "/icons/icon-512x512.png",
+        src: "/FamilyVault-logo-pack/icon-512.png",
         sizes: "512x512",
         type: "image/png",
         purpose: "any",
       },
       {
-        src: "/icons/icon-maskable-512x512.png",
+        src: "/FamilyVault-logo-pack/icon-maskable-512.png",
         sizes: "512x512",
         type: "image/png",
         purpose: "maskable",
