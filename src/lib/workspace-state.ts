@@ -3,6 +3,10 @@ import {
   getAccessibleFamilyMembers,
   requireAuthenticatedPageContext,
 } from "@/lib/auth/session";
+import {
+  ALL_FAMILY_OWNER_OPTION,
+  DOCUMENTS_PAGE_SIZE,
+} from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
 import { getDocumentBadgeInfo } from "@/lib/format";
 import {
@@ -17,6 +21,7 @@ export interface WorkspaceViewOptions {
   includeDocuments?: boolean;
   includeMembers?: boolean;
   includeThumbnails?: boolean;
+  thumbnailLimit?: number;
 }
 
 /**
@@ -38,6 +43,7 @@ export async function getWorkspaceViewState(
     includeDocuments = true,
     includeMembers = true,
     includeThumbnails = true,
+    thumbnailLimit = DOCUMENTS_PAGE_SIZE,
   } = options;
 
   const { profile, family, supabase } = await requireAuthenticatedPageContext();
@@ -81,15 +87,30 @@ export async function getWorkspaceViewState(
       (doc.is_shared_with_family ? "All Family" : "Family Member"),
   }));
 
+  const memberFilterParam =
+    profile.role === "family" && typeof searchParams?.member === "string"
+      ? searchParams.member
+      : "all";
+
+  const candidateDocsForThumbnails =
+    memberFilterParam === ALL_FAMILY_OWNER_OPTION
+      ? documents.filter((doc) => Boolean(doc.is_shared_with_family))
+      : memberFilterParam !== "all" &&
+          familyMembers.some((m) => m.id === memberFilterParam)
+        ? documents.filter((doc) => doc.owner_profile_id === memberFilterParam)
+        : documents;
+
   const initialThumbnailUrls =
     includeDocuments && includeThumbnails
       ? await createBatchPreviewSignedUrls(
           supabase,
-          documents.filter(
-            (doc) =>
-              getDocumentBadgeInfo(doc.mime_type, doc.original_filename).kind ===
-              "image"
-          )
+          candidateDocsForThumbnails
+            .slice(0, thumbnailLimit)
+            .filter(
+              (doc) =>
+                getDocumentBadgeInfo(doc.mime_type, doc.original_filename)
+                  .kind === "image"
+            )
         )
       : {};
 

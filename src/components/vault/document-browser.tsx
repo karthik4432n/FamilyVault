@@ -15,6 +15,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   ALL_FAMILY_OWNER_OPTION,
+  DOCUMENTS_PAGE_SIZE,
   FILE_CATEGORY_LABELS,
 } from "@/lib/constants";
 import { getDocumentBadgeInfo } from "@/lib/format";
@@ -46,6 +47,7 @@ interface DocumentBrowserProps {
   initialMemberFilter?: string;
   sectionTitle?: string;
   maxItems?: number;
+  pageSize?: number;
   uploadHref?: string;
 }
 
@@ -67,6 +69,7 @@ export function DocumentBrowser({
   initialMemberFilter = "all",
   sectionTitle,
   maxItems,
+  pageSize = DOCUMENTS_PAGE_SIZE,
   uploadHref = "/upload",
 }: DocumentBrowserProps) {
   const router = useRouter();
@@ -108,52 +111,10 @@ export function DocumentBrowser({
     setLocalDocuments(documents);
   }
 
-  useEffect(() => {
-    if (isPreviewMode) {
-      return;
-    }
-
-    seedBatchPreviewUrls(initialThumbnailUrls);
-
-    const missingImageIds = localDocuments
-      .filter(
-        (doc) =>
-          getDocumentBadgeInfo(doc.mime_type, doc.original_filename).kind ===
-            "image" &&
-          !initialThumbnailUrls?.[doc.id]?.url &&
-          !getCachedPreviewUrl(doc.id)
-      )
-      .map((doc) => doc.id);
-
-    if (missingImageIds.length === 0) {
-      return;
-    }
-
-    let cancelled = false;
-
-    getBatchPreviewSignedUrls(missingImageIds)
-      .then((urls) => {
-        if (cancelled) return;
-        const resolved: Record<string, string> = {};
-        for (const [docId, entry] of Object.entries(urls)) {
-          resolved[docId] = entry.url;
-        }
-        if (Object.keys(resolved).length > 0) {
-          setBatchThumbnailUrls((prev) => ({ ...prev, ...resolved }));
-        }
-      })
-      .catch(() => {
-        // Fallback gracefully to image type icons
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isPreviewMode, initialThumbnailUrls, localDocuments]);
-
   const [searchQuery, setSearchQuery] = useState("");
   const [fileCategory, setFileCategory] = useState<FileCategoryFilter>("all");
   const [memberFilter, setMemberFilter] = useState<string>(initialMemberFilter);
+  const [visibleCount, setVisibleCount] = useState(pageSize);
 
   const [previewDoc, setPreviewDoc] = useState<DocumentWithOwner | null>(null);
   const [renameDoc, setRenameDoc] = useState<DocumentWithOwner | null>(null);
@@ -205,6 +166,62 @@ export function DocumentBrowser({
     maxItems,
   ]);
 
+  const renderedDocuments = useMemo(() => {
+    if (typeof maxItems === "number") {
+      return filteredDocuments;
+    }
+    return filteredDocuments.slice(0, visibleCount);
+  }, [filteredDocuments, maxItems, visibleCount]);
+
+  const hasMoreDocuments =
+    typeof maxItems !== "number" &&
+    filteredDocuments.length > renderedDocuments.length;
+  const remainingDocumentsCount =
+    filteredDocuments.length - renderedDocuments.length;
+
+  useEffect(() => {
+    if (isPreviewMode) {
+      return;
+    }
+
+    seedBatchPreviewUrls(initialThumbnailUrls);
+
+    const missingImageIds = renderedDocuments
+      .filter(
+        (doc) =>
+          getDocumentBadgeInfo(doc.mime_type, doc.original_filename).kind ===
+            "image" &&
+          !initialThumbnailUrls?.[doc.id]?.url &&
+          !getCachedPreviewUrl(doc.id)
+      )
+      .map((doc) => doc.id);
+
+    if (missingImageIds.length === 0) {
+      return;
+    }
+
+    let cancelled = false;
+
+    getBatchPreviewSignedUrls(missingImageIds)
+      .then((urls) => {
+        if (cancelled) return;
+        const resolved: Record<string, string> = {};
+        for (const [docId, entry] of Object.entries(urls)) {
+          resolved[docId] = entry.url;
+        }
+        if (Object.keys(resolved).length > 0) {
+          setBatchThumbnailUrls((prev) => ({ ...prev, ...resolved }));
+        }
+      })
+      .catch(() => {
+        // Fallback gracefully to image type icons
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isPreviewMode, initialThumbnailUrls, renderedDocuments]);
+
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||
     fileCategory !== "all" ||
@@ -214,6 +231,7 @@ export function DocumentBrowser({
     setSearchQuery("");
     setFileCategory("all");
     setMemberFilter("all");
+    setVisibleCount(pageSize);
   };
 
   const handleDownload = async (doc: DocumentWithOwner) => {
@@ -391,7 +409,10 @@ export function DocumentBrowser({
         <Input
           type="search"
           value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
+          onChange={(e) => {
+            setSearchQuery(e.target.value);
+            setVisibleCount(pageSize);
+          }}
           placeholder={
             viewerRole === "family"
               ? "Search by document name, filename, or family member..."
@@ -425,7 +446,10 @@ export function DocumentBrowser({
               <button
                 key={category}
                 type="button"
-                onClick={() => setFileCategory(category)}
+                onClick={() => {
+                  setFileCategory(category);
+                  setVisibleCount(pageSize);
+                }}
                 className={cn(
                   "h-9 rounded-full px-4 text-sm font-medium transition-colors",
                   active
@@ -450,7 +474,10 @@ export function DocumentBrowser({
             </span>
             <button
               type="button"
-              onClick={() => setMemberFilter("all")}
+              onClick={() => {
+                setMemberFilter("all");
+                setVisibleCount(pageSize);
+              }}
               className={cn(
                 "h-8 rounded-full px-3.5 text-sm font-medium transition-colors",
                 memberFilter === "all"
@@ -462,7 +489,10 @@ export function DocumentBrowser({
             </button>
             <button
               type="button"
-              onClick={() => setMemberFilter(ALL_FAMILY_OWNER_OPTION)}
+              onClick={() => {
+                setMemberFilter(ALL_FAMILY_OWNER_OPTION);
+                setVisibleCount(pageSize);
+              }}
               className={cn(
                 "h-8 rounded-full px-3.5 text-sm font-medium transition-colors",
                 memberFilter === ALL_FAMILY_OWNER_OPTION
@@ -478,7 +508,10 @@ export function DocumentBrowser({
                 <button
                   key={member.id}
                   type="button"
-                  onClick={() => setMemberFilter(member.id)}
+                  onClick={() => {
+                    setMemberFilter(member.id);
+                    setVisibleCount(pageSize);
+                  }}
                   className={cn(
                     "h-8 rounded-full px-3.5 text-sm font-medium transition-colors",
                     active
@@ -552,35 +585,50 @@ export function DocumentBrowser({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {filteredDocuments.map((doc) => (
-            <DocumentCard
-              key={doc.id}
-              document={doc}
-              viewerRole={viewerRole}
-              currentProfileId={currentProfileId}
-              thumbnailUrl={
-                isPreviewMode
-                  ? null
-                  : (batchThumbnailUrls[doc.id] ??
-                    initialThumbnailUrls?.[doc.id]?.url ??
-                    null)
-              }
-              isDownloading={downloadingDocId === doc.id}
-              onPreview={(selected) => setPreviewDoc(selected)}
-              onDownload={(selected) => void handleDownload(selected)}
-              onRename={(selected) => {
-                setRenameError(null);
-                setRenameDoc(selected);
-              }}
-              onDelete={
-                viewerRole === "individual"
-                  ? (selected) => setDeleteDoc(selected)
-                  : undefined
-              }
-              onThumbnailError={(selected) => void handleThumbnailError(selected)}
-            />
-          ))}
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {renderedDocuments.map((doc) => (
+              <DocumentCard
+                key={doc.id}
+                document={doc}
+                viewerRole={viewerRole}
+                currentProfileId={currentProfileId}
+                thumbnailUrl={
+                  isPreviewMode
+                    ? null
+                    : (batchThumbnailUrls[doc.id] ??
+                      initialThumbnailUrls?.[doc.id]?.url ??
+                      null)
+                }
+                isDownloading={downloadingDocId === doc.id}
+                onPreview={(selected) => setPreviewDoc(selected)}
+                onDownload={(selected) => void handleDownload(selected)}
+                onRename={(selected) => {
+                  setRenameError(null);
+                  setRenameDoc(selected);
+                }}
+                onDelete={
+                  viewerRole === "individual"
+                    ? (selected) => setDeleteDoc(selected)
+                    : undefined
+                }
+                onThumbnailError={(selected) => void handleThumbnailError(selected)}
+              />
+            ))}
+          </div>
+
+          {hasMoreDocuments && (
+            <div className="flex justify-center pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setVisibleCount((prev) => prev + pageSize)}
+                className="h-11 rounded-xl border-slate-200 bg-white px-6 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-[#3a3a3a] dark:bg-black dark:text-white dark:hover:bg-[#1a1a1a]"
+              >
+                Show more ({remainingDocumentsCount} remaining)
+              </Button>
+            </div>
+          )}
         </div>
       )}
 

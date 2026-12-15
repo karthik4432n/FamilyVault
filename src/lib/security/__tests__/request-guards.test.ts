@@ -15,11 +15,31 @@ describe("Request security guards", () => {
   });
 
   describe("assertSameOrigin", () => {
-    it("allows requests without an Origin header", () => {
-      const req = new Request("https://familyvault.app/api/documents", {
+    it("allows requests without an Origin header when Sec-Fetch-Site is absent, same-origin, or none", () => {
+      const noHeadersReq = new Request("https://familyvault.app/api/documents", {
         method: "POST",
       });
-      expect(() => assertSameOrigin(req)).not.toThrow();
+      const sameOriginReq = new Request("https://familyvault.app/api/documents", {
+        method: "POST",
+        headers: { "sec-fetch-site": "same-origin" },
+      });
+      const directNavReq = new Request("https://familyvault.app/api/documents", {
+        method: "POST",
+        headers: { "sec-fetch-site": "none" },
+      });
+
+      expect(() => assertSameOrigin(noHeadersReq)).not.toThrow();
+      expect(() => assertSameOrigin(sameOriginReq)).not.toThrow();
+      expect(() => assertSameOrigin(directNavReq)).not.toThrow();
+    });
+
+    it("blocks requests without an Origin header when Sec-Fetch-Site is cross-site", () => {
+      const crossSiteReq = new Request("https://familyvault.app/api/documents", {
+        method: "POST",
+        headers: { "sec-fetch-site": "cross-site" },
+      });
+
+      expect(() => assertSameOrigin(crossSiteReq)).toThrow(ForbiddenError);
     });
 
     it("allows same-origin requests matching Host or x-forwarded-host", () => {

@@ -670,4 +670,108 @@ describe("DocumentBrowser", () => {
       "Document deleted. Storage cleanup will finish shortly."
     );
   });
+
+  it("paginates in pages of 24 with Show more, searches all metadata, and only batch-signs rendered thumbnails", async () => {
+    const state = getPreviewWorkspaceState("family");
+    const thirtyImages = Array.from({ length: 30 }, (_, idx) => ({
+      ...state.documents[1],
+      id: `dddddddd-dddd-4ddd-8ddd-${String(idx + 1).padStart(12, "0")}`,
+      display_name: `Scan ${idx + 1}`,
+      original_filename: `scan-${idx + 1}.jpg`,
+      storage_path: `fam/dad/doc-${idx + 1}/scan.jpg`,
+      mime_type: "image/jpeg",
+    }));
+
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        documentIds: string[];
+      };
+      return {
+        ok: true,
+        json: async () => ({
+          urls: Object.fromEntries(
+            body.documentIds.map((id) => [
+              id,
+              {
+                url: `https://project.supabase.co/storage/v1/object/sign/${id}.jpg?token=tok`,
+                expiresAt: Date.now() + 300_000,
+                ttlSeconds: 300,
+                filename: `${id}.jpg`,
+                mimeType: "image/jpeg",
+              },
+            ])
+          ),
+        }),
+      };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <DocumentBrowser
+        documents={thirtyImages}
+        viewerRole="family"
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+      />
+    );
+
+    // 1. Initially renders 24 items, total header count shows 30 documents, and signs only first 24
+    expect(screen.getByText("30 documents")).toBeInTheDocument();
+    expect(screen.getByText("Scan 24")).toBeInTheDocument();
+    expect(screen.queryByText("Scan 25")).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(screen.getAllByRole("img")).toHaveLength(24);
+    });
+    const firstBatchIds = (
+      JSON.parse(fetchMock.mock.calls[0][1]!.body as string) as {
+        documentIds: string[];
+      }
+    ).documentIds;
+    expect(firstBatchIds).toEqual(thirtyImages.slice(0, 24).map((d) => d.id));
+
+    // 2. Searching finds item #29 across all loaded metadata even before Show more
+    fireEvent.change(screen.getByLabelText("Search documents"), {
+      target: { value: "Scan 29" },
+    });
+    expect(screen.getByText("Scan 29")).toBeInTheDocument();
+    expect(screen.queryByText("Scan 1")).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+    const searchBatchIds = (
+      JSON.parse(fetchMock.mock.calls[1][1]!.body as string) as {
+        documentIds: string[];
+      }
+    ).documentIds;
+    expect(searchBatchIds).toEqual([thirtyImages[28].id]);
+
+    // 3. Clearing search shows page 1 (24 items); clicking Show more reveals remaining 6 and signs only uncached 25..30
+    fireEvent.click(screen.getByLabelText("Clear search"));
+    expect(screen.queryByText("Scan 25")).not.toBeInTheDocument();
+
+    const showMoreBtn = screen.getByRole("button", { name: /show more/i });
+    fireEvent.click(showMoreBtn);
+
+    expect(screen.getByText("Scan 30")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /show more/i })
+    ).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(screen.getAllByRole("img")).toHaveLength(30);
+    });
+    const showMoreBatchIds = (
+      JSON.parse(fetchMock.mock.calls[2][1]!.body as string) as {
+        documentIds: string[];
+      }
+    ).documentIds;
+    // Scan 29 (index 28) was cached during search, so only remaining 25..28, 30 are signed
+    expect(showMoreBatchIds).toEqual(
+      [24, 25, 26, 27, 29].map((i) => thirtyImages[i].id)
+    );
+  });
 });

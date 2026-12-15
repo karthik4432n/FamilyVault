@@ -12,6 +12,13 @@ export const NO_STORE_HEADERS = {
 export function assertSameOrigin(request: Request): void {
   const originHeader = request.headers.get("origin");
   if (!originHeader) {
+    const secFetchSite = request.headers
+      .get("sec-fetch-site")
+      ?.trim()
+      .toLowerCase();
+    if (secFetchSite === "cross-site") {
+      throw new ForbiddenError("Cross-origin requests are not allowed.");
+    }
     return;
   }
 

@@ -146,4 +146,43 @@ describe("getWorkspaceViewState error and empty-vault handling", () => {
     expect(state.familyMembers).toEqual([dadProfile]);
     expect(state.initialThumbnailUrls).toEqual({});
   });
+
+  it("only batch-signs thumbnails for the initial rendered page slice instead of all documents", async () => {
+    const thirtyImages = Array.from({ length: 30 }, (_, idx) => ({
+      id: `dddddddd-dddd-4ddd-8ddd-${String(idx + 1).padStart(12, "0")}`,
+      family_id: family.id,
+      owner_profile_id: dadProfile.id,
+      uploaded_by: dadProfile.id,
+      original_filename: `photo-${idx + 1}.jpg`,
+      display_name: `Photo ${idx + 1}`,
+      storage_path: `${family.id}/${dadProfile.id}/doc-${idx + 1}/photo.jpg`,
+      mime_type: "image/jpeg",
+      file_size: 1024,
+      is_shared_with_family: false,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    }));
+
+    mockRequirePageContext.mockResolvedValue({
+      status: "authenticated",
+      user: { id: "auth-family" },
+      profile: familyProfile,
+      family,
+      supabase: mockSupabaseClient({
+        membersResult: { data: [dadProfile], error: null },
+        documentsResult: { data: thirtyImages, error: null },
+      }),
+    });
+
+    const state = await getWorkspaceViewState();
+    expect(state.documents).toHaveLength(30);
+    expect(mockCreateBatchSignedUrls).toHaveBeenCalledTimes(1);
+    const passedDocs = mockCreateBatchSignedUrls.mock.calls[0][1] as Array<{
+      id: string;
+    }>;
+    expect(passedDocs).toHaveLength(24);
+    expect(passedDocs.map((d) => d.id)).toEqual(
+      thirtyImages.slice(0, 24).map((d) => d.id)
+    );
+  });
 });
