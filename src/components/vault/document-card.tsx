@@ -37,6 +37,7 @@ interface DocumentCardProps {
   onDownload: (doc: DocumentWithOwner) => void;
   onRename: (doc: DocumentWithOwner) => void;
   onDelete?: (doc: DocumentWithOwner) => void;
+  onThumbnailError?: (doc: DocumentWithOwner, failedUrl: string) => void;
 }
 
 export function DocumentCard({
@@ -49,6 +50,7 @@ export function DocumentCard({
   onDownload,
   onRename,
   onDelete,
+  onThumbnailError,
 }: DocumentCardProps) {
   const { label: typeLabel } = getDocumentBadgeInfo(
     document.mime_type,
@@ -72,6 +74,7 @@ export function DocumentCard({
   const handleThumbnailError = () => {
     if (thumbnailUrl) {
       setFailedThumbnailUrl(thumbnailUrl);
+      onThumbnailError?.(document, thumbnailUrl);
     }
   };
 

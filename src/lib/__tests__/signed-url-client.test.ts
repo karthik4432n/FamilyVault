@@ -109,27 +109,43 @@ describe("Signed URL client cache & automatic renewal", () => {
 
     expect(getCachedPreviewUrl("doc-seeded")).toContain("seeded.png");
 
-    const fetchMock = vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        urls: {
-          "doc-a": {
-            url: "https://project.supabase.co/storage/v1/object/sign/a.png?token=1",
-            expiresAt: now + 60_000,
-            ttlSeconds: 60,
-            filename: "a.png",
-            mimeType: "image/png",
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          urls: {
+            "doc-a": {
+              url: "https://project.supabase.co/storage/v1/object/sign/a.png?token=1",
+              expiresAt: now + 60_000,
+              ttlSeconds: 60,
+              filename: "a.png",
+              mimeType: "image/png",
+            },
+            "doc-b": {
+              url: "https://project.supabase.co/storage/v1/object/sign/b.jpg?token=2",
+              expiresAt: now + 60_000,
+              ttlSeconds: 60,
+              filename: "b.jpg",
+              mimeType: "image/jpeg",
+            },
           },
-          "doc-b": {
-            url: "https://project.supabase.co/storage/v1/object/sign/b.jpg?token=2",
-            expiresAt: now + 60_000,
-            ttlSeconds: 60,
-            filename: "b.jpg",
-            mimeType: "image/jpeg",
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          urls: {
+            "doc-seeded": {
+              url: "https://project.supabase.co/storage/v1/object/sign/seeded.png?token=fresh",
+              expiresAt: now + 300_000,
+              ttlSeconds: 300,
+              filename: "seeded.png",
+              mimeType: "image/png",
+            },
           },
-        },
-      }),
-    }));
+        }),
+      });
     vi.stubGlobal("fetch", fetchMock);
 
     const urls = await getBatchPreviewSignedUrls([
@@ -152,5 +168,12 @@ describe("Signed URL client cache & automatic renewal", () => {
     );
     expect(Object.keys(urls)).toEqual(["doc-seeded", "doc-a", "doc-b"]);
     expect(getCachedPreviewUrl("doc-a")).toContain("a.png");
+
+    // forceRefresh bypasses cached entry and requests a new signed URL
+    const refreshed = await getBatchPreviewSignedUrls(["doc-seeded"], {
+      forceRefresh: true,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(refreshed["doc-seeded"]?.url).toContain("token=fresh");
   });
 });

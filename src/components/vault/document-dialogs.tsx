@@ -85,7 +85,10 @@ export function DocumentPreviewDialog({
     let timerId: ReturnType<typeof setTimeout> | null = null;
     const docId = document.id;
 
-    async function fetchAndSchedule(forceRefresh: boolean) {
+    async function fetchAndSchedule(
+      forceRefresh: boolean,
+      fromScheduledRenewal = false
+    ) {
       try {
         const res = await getFreshSignedDocumentUrl(docId, "preview", {
           forceRefresh,
@@ -95,11 +98,14 @@ export function DocumentPreviewDialog({
         setPreviewUrl(res.url);
         setPreviewError(null);
         setIsLoadingPreview(false);
+        if (fromScheduledRenewal) {
+          setMediaRetried(false);
+        }
 
         const delayMs = computeRenewalDelayMs(res.expiresAt);
         timerId = setTimeout(() => {
           if (!cancelled) {
-            void fetchAndSchedule(true);
+            void fetchAndSchedule(true, true);
           }
         }, delayMs);
       } catch (err) {
@@ -114,7 +120,7 @@ export function DocumentPreviewDialog({
       }
     }
 
-    void fetchAndSchedule(retryCount > 0);
+    void fetchAndSchedule(retryCount > 0, false);
 
     return () => {
       cancelled = true;
@@ -125,6 +131,7 @@ export function DocumentPreviewDialog({
   }, [document, isPreviewMode, canInlinePreview, retryCount]);
 
   const handleManualRetry = () => {
+    setMediaRetried(false);
     setIsLoadingPreview(true);
     setPreviewError(null);
     setRetryCount((prev) => prev + 1);
@@ -202,11 +209,9 @@ export function DocumentPreviewDialog({
                     width={imageDimensions?.width ?? 1200}
                     height={imageDimensions?.height ?? 900}
                     sizes="(max-width: 768px) 92vw, 672px"
-                    unoptimized={
-                      previewUrl.startsWith("blob:") ||
-                      previewUrl.startsWith("data:")
-                    }
+                    unoptimized
                     onLoad={(event) => {
+                      setMediaRetried(false);
                       const { naturalWidth, naturalHeight } =
                         event.currentTarget;
                       if (naturalWidth > 0 && naturalHeight > 0) {

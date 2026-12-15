@@ -543,4 +543,82 @@ describe("DocumentBrowser", () => {
       );
     });
   });
+
+  it("refreshes an expired thumbnail once on error and falls back to the generic icon if the fresh URL also fails", async () => {
+    const state = getPreviewWorkspaceState("family");
+    const singleImageDoc = state.documents.find((d) =>
+      d.mime_type.startsWith("image/")
+    )!;
+
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        urls: {
+          [singleImageDoc.id]: {
+            url: `https://project.supabase.co/storage/v1/object/sign/${singleImageDoc.storage_path}?token=refreshed-thumb`,
+            expiresAt: Date.now() + 300_000,
+            ttlSeconds: 300,
+            filename: singleImageDoc.original_filename,
+            mimeType: singleImageDoc.mime_type,
+          },
+        },
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const initialThumbnailUrls = {
+      [singleImageDoc.id]: {
+        url: `https://project.supabase.co/storage/v1/object/sign/${singleImageDoc.storage_path}?token=expired-thumb`,
+        expiresAt: Date.now() + 300_000,
+        ttlSeconds: 300,
+        filename: singleImageDoc.original_filename,
+        mimeType: singleImageDoc.mime_type,
+      },
+    };
+
+    render(
+      <DocumentBrowser
+        documents={[singleImageDoc]}
+        viewerRole="family"
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+        initialThumbnailUrls={initialThumbnailUrls}
+      />
+    );
+
+    const firstImg = screen.getByRole("img");
+    expect(firstImg.getAttribute("src")).toContain("/_next/image");
+    expect(decodeURIComponent(firstImg.getAttribute("src") ?? "")).toContain(
+      "token=expired-thumb"
+    );
+
+    // 1. Expired SSR thumbnail errors -> fetches fresh thumbnail once via batch endpoint
+    fireEvent.error(firstImg);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/documents/signed-urls",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            documentIds: [singleImageDoc.id],
+            mode: "preview",
+          }),
+        })
+      );
+      const refreshedImg = screen.getByRole("img");
+      expect(refreshedImg.getAttribute("src")).toContain("/_next/image");
+      expect(decodeURIComponent(refreshedImg.getAttribute("src") ?? "")).toContain(
+        "token=refreshed-thumb"
+      );
+    });
+
+    // 2. Refreshed URL also errors -> falls back to icon with zero additional fetch calls
+    fireEvent.error(screen.getByRole("img"));
+    await waitFor(() => {
+      expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

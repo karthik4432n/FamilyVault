@@ -149,7 +149,8 @@ export function getCachedPreviewUrl(
  * reusing fresh cached entries and deduplicating in-flight requests.
  */
 export async function getBatchPreviewSignedUrls(
-  documentIds: readonly string[]
+  documentIds: readonly string[],
+  options?: { forceRefresh?: boolean }
 ): Promise<Record<string, SignedDocumentUrlResponse>> {
   const result: Record<string, SignedDocumentUrlResponse> = {};
   const missingIds: string[] = [];
@@ -161,7 +162,9 @@ export async function getBatchPreviewSignedUrls(
     }
     seen.add(documentId);
 
-    const cached = signedUrlCache.get(cacheKey(documentId, "preview"));
+    const cached = !options?.forceRefresh
+      ? signedUrlCache.get(cacheKey(documentId, "preview"))
+      : undefined;
     if (cached && isSignedUrlFresh(cached)) {
       result[documentId] = cached;
     } else {

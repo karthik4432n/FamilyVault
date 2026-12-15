@@ -14,6 +14,7 @@ export const MAX_FILE_SIZE_LABEL = "25 MB";
  * Client viewers automatically renew before expiry.
  */
 export const SIGNED_URL_TTL_SECONDS = 60;
+export const THUMBNAIL_SIGNED_URL_TTL_SECONDS = 300;
 export const SIGNED_URL_RENEW_BUFFER_SECONDS = 15;
 
 export const SUPPORTED_EXTENSIONS: readonly SupportedExtension[] = [

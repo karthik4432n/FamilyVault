@@ -22,7 +22,10 @@ vi.mock("@/lib/supabase/server", () => ({
 
 import { POST as batchSignedUrlsPost } from "@/app/api/documents/signed-urls/route";
 import { UnauthorizedError } from "@/lib/auth/session";
-import { SIGNED_URL_TTL_SECONDS, STORAGE_BUCKET_NAME } from "@/lib/constants";
+import {
+  STORAGE_BUCKET_NAME,
+  THUMBNAIL_SIGNED_URL_TTL_SECONDS,
+} from "@/lib/constants";
 import type { DocumentRecord, ProfileRecord } from "@/types/database";
 
 const familyA = "11111111-1111-4111-8111-111111111111";
@@ -155,11 +158,13 @@ describe("POST /api/documents/signed-urls", () => {
     expect(Object.keys(data.urls)).toEqual([doc1, doc2]);
     expect(data.urls[doc3]).toBeUndefined();
 
+    expect(data.urls[doc1]?.ttlSeconds).toBe(THUMBNAIL_SIGNED_URL_TTL_SECONDS);
+    expect(THUMBNAIL_SIGNED_URL_TTL_SECONDS).toBe(300);
     expect(mockDb.client.storage.from).toHaveBeenCalledWith(STORAGE_BUCKET_NAME);
     expect(mockDb.createSignedUrls).toHaveBeenCalledTimes(1);
     expect(mockDb.createSignedUrls).toHaveBeenCalledWith(
       [dadImgDoc.storage_path, sharedImgDoc.storage_path],
-      SIGNED_URL_TTL_SECONDS
+      THUMBNAIL_SIGNED_URL_TTL_SECONDS
     );
   });
 

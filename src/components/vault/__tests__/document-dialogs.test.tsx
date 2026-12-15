@@ -95,7 +95,10 @@ describe("DocumentPreviewDialog adaptive image sizing", () => {
       expect(container.className).toContain("dark:bg-black");
 
       const img = screen.getByAltText(imageDoc.display_name);
-      expect(img.getAttribute("src")).toContain("/_next/image");
+      expect(img.getAttribute("src")).toBe(
+        `https://project.supabase.co/storage/v1/object/sign/${imageDoc.storage_path}?token=preview`
+      );
+      expect(img.getAttribute("src")).not.toContain("/_next/image");
       expect(img.className).not.toContain("object-cover");
 
       fireImageLoad(img, naturalWidth, naturalHeight);
@@ -120,4 +123,96 @@ describe("DocumentPreviewDialog adaptive image sizing", () => {
       expect(onDownload).toHaveBeenCalledWith(imageDoc);
     }
   );
+
+  it("resets mediaRetried after successful preview load so a second expiry auto-retries once again without looping", async () => {
+    const state = getPreviewWorkspaceState("family");
+    const imageDoc = state.documents.find((d) =>
+      d.mime_type.startsWith("image/")
+    )!;
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          url: `https://project.supabase.co/storage/v1/object/sign/${imageDoc.storage_path}?token=t1`,
+          expiresAt: Date.now() + 60_000,
+          ttlSeconds: 60,
+          filename: `${imageDoc.id}.jpg`,
+          mimeType: "image/jpeg",
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          url: `https://project.supabase.co/storage/v1/object/sign/${imageDoc.storage_path}?token=t2`,
+          expiresAt: Date.now() + 120_000,
+          ttlSeconds: 60,
+          filename: `${imageDoc.id}.jpg`,
+          mimeType: "image/jpeg",
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          url: `https://project.supabase.co/storage/v1/object/sign/${imageDoc.storage_path}?token=t3`,
+          expiresAt: Date.now() + 180_000,
+          ttlSeconds: 60,
+          filename: `${imageDoc.id}.jpg`,
+          mimeType: "image/jpeg",
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <DocumentPreviewDialog
+        document={imageDoc}
+        viewerRole="family"
+        isPreviewMode={false}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+      />
+    );
+
+    // 1. Initial load succeeds
+    const container = await screen.findByTestId("image-preview-container");
+    const img1 = screen.getByAltText(imageDoc.display_name);
+    expect(img1.getAttribute("src")).toContain("token=t1");
+    fireImageLoad(img1, 800, 600);
+    await waitFor(() => {
+      expect(container.style.aspectRatio).toBe("800 / 600");
+    });
+
+    // 2. First expiry triggers auto-retry -> loads token=t2
+    fireEvent.error(img1);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(
+        screen.getByAltText(imageDoc.display_name).getAttribute("src")
+      ).toContain("token=t2");
+    });
+
+    // 3. Second image loads successfully -> resets mediaRetried back to false
+    const img2 = screen.getByAltText(imageDoc.display_name);
+    fireImageLoad(img2, 900, 600);
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("image-preview-container").style.aspectRatio
+      ).toBe("900 / 600");
+    });
+
+    // 4. Second expiry auto-retries again -> loads token=t3
+    fireEvent.error(img2);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(screen.getByAltText(imageDoc.display_name).getAttribute("src")).toContain("token=t3");
+    });
+
+    // 5. Immediate failure before t3 loads stops safely with error UI (no infinite loop)
+    fireEvent.error(screen.getByAltText(imageDoc.display_name));
+    expect(
+      await screen.findByText(/preview link expired or could not be displayed/i)
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
 });

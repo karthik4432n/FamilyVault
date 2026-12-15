@@ -1,6 +1,9 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { SIGNED_URL_TTL_SECONDS, STORAGE_BUCKET_NAME } from "@/lib/constants";
+import {
+  STORAGE_BUCKET_NAME,
+  THUMBNAIL_SIGNED_URL_TTL_SECONDS,
+} from "@/lib/constants";
 import type { DocumentRecord, SignedDocumentUrlResponse } from "@/types/database";
 
 const BATCH_SIGN_CHUNK_SIZE = 50;
@@ -16,7 +19,8 @@ export type SignableDocumentSummary = Pick<
  */
 export async function createBatchPreviewSignedUrls(
   supabase: SupabaseClient,
-  documents: readonly SignableDocumentSummary[]
+  documents: readonly SignableDocumentSummary[],
+  ttlSeconds: number = THUMBNAIL_SIGNED_URL_TTL_SECONDS
 ): Promise<Record<string, SignedDocumentUrlResponse>> {
   if (documents.length === 0) {
     return {};
@@ -45,11 +49,11 @@ export async function createBatchPreviewSignedUrls(
 
   const chunkResults = await Promise.all(
     chunks.map((chunkPaths) =>
-      bucket.createSignedUrls(chunkPaths, SIGNED_URL_TTL_SECONDS)
+      bucket.createSignedUrls(chunkPaths, ttlSeconds)
     )
   );
 
-  const expiresAt = Date.now() + SIGNED_URL_TTL_SECONDS * 1000;
+  const expiresAt = Date.now() + ttlSeconds * 1000;
   const result: Record<string, SignedDocumentUrlResponse> = {};
 
   for (const chunkResult of chunkResults) {
@@ -71,7 +75,7 @@ export async function createBatchPreviewSignedUrls(
         result[doc.id] = {
           url: item.signedUrl,
           expiresAt,
-          ttlSeconds: SIGNED_URL_TTL_SECONDS,
+          ttlSeconds,
           filename: doc.original_filename,
           mimeType: doc.mime_type,
         };

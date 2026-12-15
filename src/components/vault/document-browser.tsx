@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FileSearch, FolderOpen, Search, Upload, X } from "lucide-react";
@@ -76,6 +76,32 @@ export function DocumentBrowser({
   const [batchThumbnailUrls, setBatchThumbnailUrls] = useState<
     Record<string, string>
   >({});
+  const retriedThumbnailDocsRef = useRef(new Set<string>());
+
+  const handleThumbnailError = useCallback(
+    async (doc: DocumentWithOwner) => {
+      if (isPreviewMode || retriedThumbnailDocsRef.current.has(doc.id)) {
+        return;
+      }
+      retriedThumbnailDocsRef.current.add(doc.id);
+
+      try {
+        const refreshed = await getBatchPreviewSignedUrls([doc.id], {
+          forceRefresh: true,
+        });
+        const nextUrl = refreshed[doc.id]?.url;
+        if (nextUrl) {
+          setBatchThumbnailUrls((prev) => ({
+            ...prev,
+            [doc.id]: nextUrl,
+          }));
+        }
+      } catch {
+        // Fall back to generic document icon without retrying again
+      }
+    },
+    [isPreviewMode]
+  );
 
   if (documents !== prevDocumentsProp) {
     setPrevDocumentsProp(documents);
@@ -546,6 +572,7 @@ export function DocumentBrowser({
                   ? (selected) => setDeleteDoc(selected)
                   : undefined
               }
+              onThumbnailError={(selected) => void handleThumbnailError(selected)}
             />
           ))}
         </div>
