@@ -445,4 +445,221 @@ describe("UploadForm", () => {
       contentType: canonicalDocxMime,
     });
   });
+
+  it("attempts orphan cleanup when uploadToSignedUrl throws after prepare and does not mask original error if cleanup fails", async () => {
+    const state = getPreviewWorkspaceState("individual");
+    mockUploadToSignedUrl.mockRejectedValue(new Error("PUT timed out"));
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd5",
+          storagePath: "fam/dad/doc5/timeout.pdf",
+          token: "tok-5",
+          signedUrl: "https://project.supabase.co/upload",
+          ownerProfileId: state.profile.id,
+          ownerName: "Dad",
+          isSharedWithFamily: false,
+          originalFilename: "timeout.pdf",
+          displayName: "timeout.pdf",
+          mimeType: "application/pdf",
+          fileSize: VALID_PDF_HEADER.byteLength,
+        }),
+      })
+      .mockRejectedValueOnce(new Error("Cleanup request also failed"));
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { container } = render(
+      <UploadForm
+        profile={state.profile}
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+        backHref="/documents"
+      />
+    );
+
+    const fileInput = container.querySelector(
+      "#document-file-input"
+    ) as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: {
+        files: [
+          new File([VALID_PDF_HEADER], "timeout.pdf", {
+            type: "application/pdf",
+          }),
+        ],
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /save document/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /unable to upload\. please check your connection and try again\./i
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/documents/upload-url",
+      expect.objectContaining({
+        method: "DELETE",
+        body: JSON.stringify({
+          documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd5",
+          storagePath: "fam/dad/doc5/timeout.pdf",
+        }),
+      })
+    );
+  });
+
+  it("never calls orphan cleanup after finalize commits even if post-finalize navigation throws", async () => {
+    const state = getPreviewWorkspaceState("individual");
+    mockUploadToSignedUrl.mockResolvedValue({
+      data: { path: "fam/dad/doc6/committed.pdf" },
+      error: null,
+    });
+    mockPush.mockImplementationOnce(() => {
+      throw new Error("Navigation interrupted");
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd6",
+          storagePath: "fam/dad/doc6/committed.pdf",
+          token: "tok-6",
+          signedUrl: "https://project.supabase.co/upload",
+          ownerProfileId: state.profile.id,
+          ownerName: "Dad",
+          isSharedWithFamily: false,
+          originalFilename: "committed.pdf",
+          displayName: "committed.pdf",
+          mimeType: "application/pdf",
+          fileSize: VALID_PDF_HEADER.byteLength,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          document: {
+            id: "dddddddd-dddd-4ddd-8ddd-ddddddddddd6",
+            display_name: "committed.pdf",
+          },
+        }),
+      });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { container } = render(
+      <UploadForm
+        profile={state.profile}
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+        backHref="/documents"
+      />
+    );
+
+    const fileInput = container.querySelector(
+      "#document-file-input"
+    ) as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: {
+        files: [
+          new File([VALID_PDF_HEADER], "committed.pdf", {
+            type: "application/pdf",
+          }),
+        ],
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /save document/i }));
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith("/documents");
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) =>
+          url === "/api/documents/upload-url" &&
+          (init as RequestInit | undefined)?.method === "DELETE"
+      )
+    ).toBe(false);
+  });
+
+  it("attempts orphan cleanup and shows error when uploadToSignedUrl returns storageError", async () => {
+    const state = getPreviewWorkspaceState("individual");
+    mockUploadToSignedUrl.mockResolvedValue({
+      data: null,
+      error: { message: "Bucket write failed" },
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd7",
+          storagePath: "fam/dad/doc7/storage-err.pdf",
+          token: "tok-7",
+          signedUrl: "https://project.supabase.co/upload",
+          ownerProfileId: state.profile.id,
+          ownerName: "Dad",
+          isSharedWithFamily: false,
+          originalFilename: "storage-err.pdf",
+          displayName: "storage-err.pdf",
+          mimeType: "application/pdf",
+          fileSize: VALID_PDF_HEADER.byteLength,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ ok: true }),
+      });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { container } = render(
+      <UploadForm
+        profile={state.profile}
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+        backHref="/documents"
+      />
+    );
+
+    const fileInput = container.querySelector(
+      "#document-file-input"
+    ) as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: {
+        files: [
+          new File([VALID_PDF_HEADER], "storage-err.pdf", {
+            type: "application/pdf",
+          }),
+        ],
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /save document/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /unable to upload file to storage\. please try again\./i
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/documents/upload-url",
+      expect.objectContaining({
+        method: "DELETE",
+        body: JSON.stringify({
+          documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd7",
+          storagePath: "fam/dad/doc7/storage-err.pdf",
+        }),
+      })
+    );
+  });
 });

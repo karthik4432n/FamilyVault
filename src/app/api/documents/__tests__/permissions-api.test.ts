@@ -1,10 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockRequireAuth = vi.fn();
 const mockGetMembers = vi.fn();
 const mockIsConfigured = vi.fn();
 const mockStorageRemove = vi.fn();
 const mockCreateServerClient = vi.fn();
+const mockRevalidatePath = vi.fn();
+
+vi.mock("next/cache", () => ({
+  revalidatePath: (...args: unknown[]) => mockRevalidatePath(...args),
+}));
 
 vi.mock("@/lib/env", () => ({
   isSupabaseConfigured: () => mockIsConfigured(),
@@ -81,6 +86,7 @@ function buildMockSupabase(opts: {
   maybeSingleDoc?: DocumentRecord | null;
   updatedDoc?: DocumentRecord | null;
   deleteCount?: number;
+  deleteError?: { message: string } | null;
   listDocs?: DocumentRecord[];
 }) {
   const selectChain: Record<string, unknown> = {};
@@ -108,7 +114,7 @@ function buildMockSupabase(opts: {
     eqCalls += 1;
     if (eqCalls >= 3) {
       return Promise.resolve({
-        error: null,
+        error: opts.deleteError ?? null,
         count: opts.deleteCount ?? 0,
       });
     }
@@ -125,7 +131,7 @@ function buildMockSupabase(opts: {
     from,
     storage: {
       from: vi.fn(() => ({
-        remove: mockStorageRemove.mockResolvedValue({ error: null }),
+        remove: mockStorageRemove,
       })),
     },
   };
@@ -135,6 +141,11 @@ describe("Permission-enforced Document & Member API routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockIsConfigured.mockReturnValue(true);
+    mockStorageRemove.mockResolvedValue({ error: null });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("rejects unauthenticated direct API calls with 401", async () => {
@@ -239,7 +250,70 @@ describe("Permission-enforced Document & Member API routes", () => {
     );
 
     expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({ ok: true, deleted: true, deletedId: docId });
+    expect(mockStorageRemove).toHaveBeenCalledTimes(1);
     expect(mockStorageRemove).toHaveBeenCalledWith([dadDoc.storage_path]);
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/");
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/documents");
+  });
+
+  it("retries Storage removal once and returns 200 with storageCleanupPending + revalidatePath when Storage fails twice", async () => {
+    mockRequireAuth.mockResolvedValue({ profile: dadProfile });
+    const mockClient = buildMockSupabase({
+      maybeSingleDoc: dadDoc,
+      deleteCount: 1,
+    });
+    mockCreateServerClient.mockResolvedValue(mockClient);
+    mockStorageRemove
+      .mockResolvedValueOnce({ error: { message: "Storage timeout 1" } })
+      .mockResolvedValueOnce({ error: { message: "Storage timeout 2" } });
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const res = await docDelete(
+      new Request(`http://localhost/api/documents/${docId}`, {
+        method: "DELETE",
+      }),
+      { params: Promise.resolve({ id: docId }) }
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({
+      ok: true,
+      deleted: true,
+      deletedId: docId,
+      storageCleanupPending: true,
+    });
+    expect(mockStorageRemove).toHaveBeenCalledTimes(2);
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/");
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/documents");
+    expect(warnSpy).toHaveBeenCalledWith(
+      "Storage cleanup pending after document deletion:",
+      docId
+    );
+  });
+
+  it("returns error and skips Storage removal and revalidatePath when DB delete fails", async () => {
+    mockRequireAuth.mockResolvedValue({ profile: dadProfile });
+    const mockClient = buildMockSupabase({
+      maybeSingleDoc: dadDoc,
+      deleteError: { message: "DB error" },
+      deleteCount: 0,
+    });
+    mockCreateServerClient.mockResolvedValue(mockClient);
+
+    const res = await docDelete(
+      new Request(`http://localhost/api/documents/${docId}`, {
+        method: "DELETE",
+      }),
+      { params: Promise.resolve({ id: docId }) }
+    );
+
+    expect(res.status).toBe(403);
+    expect(mockStorageRemove).not.toHaveBeenCalled();
+    expect(mockRevalidatePath).not.toHaveBeenCalled();
   });
 
   it("blocks individual member from querying another member's documents via query param", async () => {

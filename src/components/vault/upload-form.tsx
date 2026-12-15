@@ -64,11 +64,14 @@ async function cleanupOrphanedUpload(
   storagePath: string
 ): Promise<void> {
   try {
-    await fetch("/api/documents/upload-url", {
+    const res = await fetch("/api/documents/upload-url", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ documentId, storagePath }),
     });
+    if (!res.ok && res.status === 404) {
+      return;
+    }
   } catch {
     // Best-effort orphan cleanup; never mask the primary upload error.
   }
@@ -175,7 +178,7 @@ export function UploadForm({
     setSubmitError(null);
 
     let preparedUpload: SignedUploadUrlResponse | null = null;
-    let uploadedToStorage = false;
+    let finalized = false;
 
     try {
       // Read only the first 1 KB header to validate file signature before uploading
@@ -265,7 +268,6 @@ export function UploadForm({
         return;
       }
 
-      uploadedToStorage = true;
       setUploadProgress(85);
 
       // Step 3: Verify object in storage and persist database metadata row
@@ -302,12 +304,13 @@ export function UploadForm({
         return;
       }
 
+      finalized = true;
       setUploadProgress(100);
       toast.success("Document uploaded successfully.");
       router.push(backHref);
       router.refresh();
     } catch {
-      if (preparedUpload && uploadedToStorage) {
+      if (preparedUpload && !finalized) {
         await cleanupOrphanedUpload(
           preparedUpload.documentId,
           preparedUpload.storagePath

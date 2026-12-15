@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockRefresh = vi.fn();
@@ -369,6 +370,7 @@ describe("DocumentBrowser", () => {
       ok: true,
       json: async () => ({
         ok: true,
+        deleted: true,
         deletedId: pdfOnly[0].id,
       }),
     }));
@@ -620,5 +622,52 @@ describe("DocumentBrowser", () => {
       expect(screen.queryByRole("img")).not.toBeInTheDocument();
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes card immediately without error toast when DELETE returns deleted:true and storageCleanupPending:true", async () => {
+    const state = getPreviewWorkspaceState("individual");
+    const pdfOnly = [state.documents[0]];
+    const errorToastSpy = vi.spyOn(toast, "error");
+    const infoToastSpy = vi.spyOn(toast, "info");
+
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        deleted: true,
+        deletedId: pdfOnly[0].id,
+        storageCleanupPending: true,
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <DocumentBrowser
+        documents={pdfOnly}
+        viewerRole="individual"
+        familyMembers={state.familyMembers}
+        isPreviewMode={false}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /more options for dad passport renewal 2026/i,
+      })
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: /delete document/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText("Dad Passport Renewal 2026")
+      ).not.toBeInTheDocument();
+      expect(mockRefresh).toHaveBeenCalled();
+    });
+
+    expect(errorToastSpy).not.toHaveBeenCalled();
+    expect(infoToastSpy).toHaveBeenCalledWith(
+      "Document deleted. Storage cleanup will finish shortly."
+    );
   });
 });

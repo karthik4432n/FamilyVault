@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import {
@@ -18,6 +19,24 @@ import type { DocumentRecord } from "@/types/database";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
+}
+
+async function removeStorageObjectWithRetry(
+  supabase: SupabaseClient,
+  storagePath: string
+): Promise<boolean> {
+  const bucket = supabase.storage.from(STORAGE_BUCKET_NAME);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const { error } = await bucket.remove([storagePath]);
+      if (!error) {
+        return true;
+      }
+    } catch {
+      // Retry once on transient failure
+    }
+  }
+  return false;
 }
 
 export async function GET(_request: Request, context: RouteContext) {
@@ -162,19 +181,15 @@ export async function DELETE(request: Request, context: RouteContext) {
       );
     }
 
-    // Remove the underlying private storage object under the user's RLS-enforced JWT
-    const { error: storageError } = await supabase.storage
-      .from(STORAGE_BUCKET_NAME)
-      .remove([doc.storage_path]);
+    // Remove the underlying private storage object under the user's RLS-enforced JWT,
+    // retrying once on transient failure.
+    const storageRemoved = await removeStorageObjectWithRetry(
+      supabase,
+      doc.storage_path
+    );
 
-    if (storageError) {
-      return NextResponse.json(
-        {
-          error:
-            "Document record removed, but storage cleanup encountered an issue.",
-        },
-        { status: 500 }
-      );
+    if (!storageRemoved) {
+      console.warn("Storage cleanup pending after document deletion:", doc.id);
     }
 
     try {
@@ -185,7 +200,12 @@ export async function DELETE(request: Request, context: RouteContext) {
     }
 
     return NextResponse.json(
-      { ok: true, deletedId: doc.id },
+      {
+        ok: true,
+        deleted: true,
+        deletedId: doc.id,
+        ...(storageRemoved ? {} : { storageCleanupPending: true }),
+      },
       { status: 200, headers: NO_STORE_HEADERS }
     );
   } catch (error) {

@@ -342,10 +342,12 @@ export function DocumentBrowser({
 
       const payload = (await response.json().catch(() => ({}))) as {
         ok?: boolean;
+        deleted?: boolean;
+        storageCleanupPending?: boolean;
         error?: string;
       };
 
-      if (!response.ok) {
+      if (!response.ok || (!payload.deleted && !payload.ok)) {
         toast.error(
           payload.error ?? "Unable to delete document. Please try again."
         );
@@ -358,7 +360,11 @@ export function DocumentBrowser({
         setPreviewDoc(null);
       }
 
-      toast.success("Document deleted.");
+      if (payload.storageCleanupPending) {
+        toast.info("Document deleted. Storage cleanup will finish shortly.");
+      } else {
+        toast.success("Document deleted.");
+      }
       setDeleteDoc(null);
       router.refresh();
     } catch {
