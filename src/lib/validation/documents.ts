@@ -14,7 +14,16 @@ import type {
   SupportedExtension,
 } from "@/types/database";
 
-const MAX_DISPLAY_NAME_LENGTH = 160;
+export const MAX_DISPLAY_NAME_LENGTH = 160;
+
+const optionalUploadDisplayNameSchema = z
+  .string()
+  .trim()
+  .max(
+    MAX_DISPLAY_NAME_LENGTH,
+    `Document name must be ${MAX_DISPLAY_NAME_LENGTH} characters or less.`
+  )
+  .optional();
 
 export const pgUuidSchema = z
   .string()
@@ -38,7 +47,7 @@ export const prepareUploadSchema = z.object({
   filename: z.string().min(1, "Please choose a file from your device."),
   mimeType: z.string().default(""),
   fileSize: z.number().finite("Invalid file size."),
-  displayName: z.string().max(MAX_DISPLAY_NAME_LENGTH * 2).optional(),
+  displayName: optionalUploadDisplayNameSchema,
   ownerProfileId: z
     .union([pgUuidSchema, z.literal(ALL_FAMILY_OWNER_OPTION)])
     .optional(),
@@ -49,7 +58,7 @@ export const finalizeUploadSchema = z.object({
   documentId: pgUuidSchema,
   storagePath: z.string().min(1, "Invalid document storage path."),
   originalFilename: z.string().min(1, "Please choose a file with a valid filename."),
-  displayName: z.string().max(MAX_DISPLAY_NAME_LENGTH * 2).optional(),
+  displayName: optionalUploadDisplayNameSchema,
   mimeType: z.string().min(1, "Invalid file MIME type."),
   fileSize: z.number().finite("Invalid file size."),
   ownerProfileId: z
@@ -191,7 +200,7 @@ export function resolveDisplayName(
 ): string {
   const cleaned = (optionalName ?? "").trim();
   if (cleaned.length > 0) {
-    return cleaned.slice(0, MAX_DISPLAY_NAME_LENGTH);
+    return cleaned;
   }
   return originalFilename.trim().slice(0, MAX_DISPLAY_NAME_LENGTH);
 }

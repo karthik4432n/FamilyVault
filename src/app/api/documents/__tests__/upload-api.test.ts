@@ -988,4 +988,41 @@ describe("Direct-to-Supabase signed upload & finalize API", () => {
     expect(mockRaceLookupErr.storageRemove).not.toHaveBeenCalled();
     expect(mockCreateAdminClient).not.toHaveBeenCalled();
   });
+
+  it("rejects displayName over 160 characters on prepare and finalize with 400 instead of silently truncating", async () => {
+    mockRequireAuth.mockResolvedValue({ profile: dadProfile });
+    const mockDb = createDirectUploadSupabaseMock();
+    mockCreateServerClient.mockResolvedValue(mockDb.client);
+    const tooLongName = "x".repeat(161);
+
+    const prepRes = await prepareUploadUrlPost(
+      jsonRequest("http://localhost/api/documents/upload-url", "POST", {
+        filename: "doc.pdf",
+        mimeType: "application/pdf",
+        fileSize: 1024,
+        displayName: tooLongName,
+      })
+    );
+    expect(prepRes.status).toBe(400);
+    expect((await prepRes.json()).error).toBe(
+      "Document name must be 160 characters or less."
+    );
+    expect(mockDb.createSignedUploadUrl).not.toHaveBeenCalled();
+
+    const finRes = await finalizeDocumentPost(
+      jsonRequest("http://localhost/api/documents", "POST", {
+        documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd9",
+        storagePath: `${familyA}/${dadProfile.id}/dddddddd-dddd-4ddd-8ddd-ddddddddddd9/doc.pdf`,
+        originalFilename: "doc.pdf",
+        mimeType: "application/pdf",
+        fileSize: 1024,
+        displayName: tooLongName,
+      })
+    );
+    expect(finRes.status).toBe(400);
+    expect((await finRes.json()).error).toBe(
+      "Document name must be 160 characters or less."
+    );
+    expect(mockDb.docInsert).not.toHaveBeenCalled();
+  });
 });

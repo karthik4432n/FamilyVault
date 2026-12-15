@@ -121,10 +121,22 @@ export async function PATCH(request: Request, context: RouteContext) {
       )
       .single<DocumentRecord>();
 
-    if (error || !updated) {
+    if (error) {
+      const isPermissionDenied =
+        error.code === "42501" || error.code === "PGRST116";
       return NextResponse.json(
         { error: "Unable to rename document. Please try again." },
-        { status: 403 }
+        {
+          status: isPermissionDenied ? 403 : 502,
+          headers: NO_STORE_HEADERS,
+        }
+      );
+    }
+
+    if (!updated) {
+      return NextResponse.json(
+        { error: "Unable to rename document. Please try again." },
+        { status: 403, headers: NO_STORE_HEADERS }
       );
     }
 

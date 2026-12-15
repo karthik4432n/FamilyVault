@@ -85,6 +85,7 @@ const dadDoc: DocumentRecord = {
 function buildMockSupabase(opts: {
   maybeSingleDoc?: DocumentRecord | null;
   updatedDoc?: DocumentRecord | null;
+  updateError?: { message: string; code?: string } | null;
   deleteCount?: number;
   deleteError?: { message: string } | null;
   listDocs?: DocumentRecord[];
@@ -101,7 +102,7 @@ function buildMockSupabase(opts: {
   }));
   selectChain.single = vi.fn(async () => ({
     data: opts.updatedDoc ?? null,
-    error: null,
+    error: opts.updateError ?? null,
   }));
 
   const updateChain: Record<string, unknown> = {};
@@ -388,5 +389,47 @@ describe("Permission-enforced Document & Member API routes", () => {
     );
 
     expect(res.status).toBe(400);
+  });
+
+  it("returns 403 for RLS permission denial on PATCH and 502 for transient DB errors", async () => {
+    mockRequireAuth.mockResolvedValue({ profile: dadProfile });
+
+    const rlsDeniedClient = buildMockSupabase({
+      maybeSingleDoc: dadDoc,
+      updateError: {
+        code: "42501",
+        message: "new row violates row-level security policy",
+      },
+    });
+    mockCreateServerClient.mockResolvedValue(rlsDeniedClient);
+
+    const resDenied = await docPatch(
+      new Request(`http://localhost/api/documents/${docId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ displayName: "New Name" }),
+      }),
+      { params: Promise.resolve({ id: docId }) }
+    );
+    expect(resDenied.status).toBe(403);
+
+    const transientDbClient = buildMockSupabase({
+      maybeSingleDoc: dadDoc,
+      updateError: {
+        code: "08006",
+        message: "connection failure to upstream postgres 10.0.0.5",
+      },
+    });
+    mockCreateServerClient.mockResolvedValue(transientDbClient);
+
+    const resTransient = await docPatch(
+      new Request(`http://localhost/api/documents/${docId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ displayName: "New Name" }),
+      }),
+      { params: Promise.resolve({ id: docId }) }
+    );
+    expect(resTransient.status).toBe(502);
+    const body = await resTransient.json();
+    expect(body.error).toBe("Unable to rename document. Please try again.");
   });
 });

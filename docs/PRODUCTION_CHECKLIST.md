@@ -11,6 +11,7 @@ Use this checklist before sharing FamilyVault with your family.
   3. [`supabase/migrations/0003_permission_hardening.sql`](../supabase/migrations/0003_permission_hardening.sql)
   4. [`supabase/migrations/0004_service_role_grants.sql`](../supabase/migrations/0004_service_role_grants.sql)
   5. [`supabase/migrations/0005_shared_family_documents.sql`](../supabase/migrations/0005_shared_family_documents.sql)
+  6. [`supabase/migrations/0006_security_and_performance_hardening.sql`](../supabase/migrations/0006_security_and_performance_hardening.sql)
 - [ ] Confirm the `family-documents` storage bucket exists and is set to **Private** (`public = false`).
 - [ ] Create Supabase Auth email/password accounts for each family member and the Common Family Account.
 - [ ] Link each Auth user UUID in `public.families` and `public.profiles` using a copy of [`supabase/seed.example.sql`](../supabase/seed.example.sql).
@@ -45,5 +46,7 @@ npm run test:e2e
 
 - [ ] Deploy the repository on Vercel (`vercel.json` configures `maxDuration: 30` for document uploads).
 - [ ] Update **Supabase Authentication → URL Configuration → Site URL** to your production `https://...` Vercel domain.
-- [ ] Check `/api/health` after deploy (`supabaseConfigured` must be `true`).
-- [ ] Note on Vercel request body limits: Standard Vercel Serverless Functions enforce a `4.5 MB` HTTP request body limit on Hobby/Pro plans. While FamilyVault's validation and Supabase Storage bucket support up to `25 MB`, uploads larger than `4.5 MB` on Vercel require either hosting on a platform without a `4.5 MB` proxy body cap or adding a signed-upload-URL flow if >4.5 MB files are expected on Vercel.
+- [ ] Check `/api/health` after deploy (`supabaseConfigured` must be `true`, `database` must be `"ok"`).
+- [ ] Direct-to-Supabase signed uploads: Files up to `25 MB` upload directly from the browser via `uploadToSignedUrl` (bypassing Vercel's `4.5 MB` serverless body limit) while preserving original bytes and quality.
+- [ ] Server-side upload verification: `POST /api/documents` verifies stored `size`, `contentType`, and first-1 KB magic-byte signatures before inserting metadata, cleaning up uncommitted Storage objects on failure.
+- [ ] Signed URL TTLs: Card thumbnails use a `300s` batch signed URL TTL (`THUMBNAIL_SIGNED_URL_TTL_SECONDS`) with one-time error refresh; single preview/download links use `60s` (`SIGNED_URL_TTL_SECONDS`) with auto-renewal.

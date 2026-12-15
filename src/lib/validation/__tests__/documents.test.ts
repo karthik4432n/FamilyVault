@@ -3,8 +3,12 @@ import { MAX_FILE_SIZE_BYTES } from "@/lib/constants";
 import {
   buildDownloadFilename,
   buildDocumentStoragePath,
+  finalizeUploadSchema,
   isPreviewableMimeType,
+  MAX_DISPLAY_NAME_LENGTH,
   matchesFileCategory,
+  prepareUploadSchema,
+  renameDocumentSchema,
   resolveDisplayName,
   sanitizeOriginalFilename,
   validateUploadFile,
@@ -193,5 +197,61 @@ describe("preview and category helpers", () => {
       true
     );
     expect(matchesFileCategory("application/pdf", "a.pdf", "image")).toBe(false);
+  });
+});
+
+describe("displayName max length consistency", () => {
+  it("enforces MAX_DISPLAY_NAME_LENGTH (160) across rename and upload schemas without silent truncation", () => {
+    const valid160 = "a".repeat(MAX_DISPLAY_NAME_LENGTH);
+    const over161 = "a".repeat(MAX_DISPLAY_NAME_LENGTH + 1);
+
+    expect(MAX_DISPLAY_NAME_LENGTH).toBe(160);
+
+    expect(renameDocumentSchema.safeParse({ displayName: valid160 }).success).toBe(
+      true
+    );
+    const renameErr = renameDocumentSchema.safeParse({ displayName: over161 });
+    expect(renameErr.success).toBe(false);
+    if (!renameErr.success) {
+      expect(renameErr.error.issues[0]?.message).toBe(
+        "Document name must be 160 characters or less."
+      );
+    }
+
+    expect(
+      prepareUploadSchema.safeParse({
+        filename: "passport.pdf",
+        mimeType: "application/pdf",
+        fileSize: 1024,
+        displayName: valid160,
+      }).success
+    ).toBe(true);
+    const prepErr = prepareUploadSchema.safeParse({
+      filename: "passport.pdf",
+      mimeType: "application/pdf",
+      fileSize: 1024,
+      displayName: over161,
+    });
+    expect(prepErr.success).toBe(false);
+    if (!prepErr.success) {
+      expect(prepErr.error.issues[0]?.message).toBe(
+        "Document name must be 160 characters or less."
+      );
+    }
+
+    const finErr = finalizeUploadSchema.safeParse({
+      documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd1",
+      storagePath: "a/b/c/passport.pdf",
+      originalFilename: "passport.pdf",
+      mimeType: "application/pdf",
+      fileSize: 1024,
+      displayName: over161,
+    });
+    expect(finErr.success).toBe(false);
+    if (!finErr.success) {
+      expect(finErr.error.issues[0]?.message).toBe(
+        "Document name must be 160 characters or less."
+      );
+    }
   });
 });
