@@ -10,6 +10,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Workflow rules
 
+- Read .agents/rules/project-memory.md before code changes; do not scan the whole repo.
+- For a small change, open only the relevant files named in the memory map; search with rg instead of reading many files.
+- After a structural change, update the memory file in the same commit; keep it under 150 lines.
 - Use Context7 for latest docs if needed.
 - Check Supabase schema before DB changes and ask before any write.
 - After changes, run typecheck, lint, test, and build, then verify the affected page with Playwright.
