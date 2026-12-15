@@ -9,4 +9,4 @@ Run after code changes:
 Additional verification:
 - Verify affected pages with Playwright (`npm run test:e2e` or Playwright browser check).
 - Run `npm run test:integration` when DB schema, RLS, triggers, or Storage policies change.
-- Update `.agents/rules/project-memory.md` (<150 lines) after structural changes.
+- Update `.agents/rules/project-memory.md` (<150 lines) and `.serena/memories/*` after structural changes.

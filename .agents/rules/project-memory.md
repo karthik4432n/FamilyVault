@@ -14,14 +14,14 @@ description: FamilyVault architecture, file map, database, deployment and known 
 
 ## File map (path -> purpose)
 - `src/proxy.ts` -> Next.js request proxy (replaces legacy `middleware.ts`)
-- `src/app/layout.tsx`, `globals.css`, `loading.tsx`, `manifest.ts`, `page.tsx` -> Root layout, Tailwind v4 styles, PWA manifest, entry page
+- `src/app/layout.tsx`, `globals.css`, `loading.tsx`, `error.tsx`, `manifest.ts`, `page.tsx` -> Root layout, Tailwind v4 styles, retryable error boundary, PWA manifest, entry page
 - `src/app/login/page.tsx`, `setup/page.tsx`, `profile/page.tsx` -> Sign-in, setup, and user profile pages
 - `src/app/documents/page.tsx`, `upload/page.tsx` (+ `loading.tsx`) -> Vault document browser and upload pages
 - `src/app/api/auth/{login,logout,me}/route.ts` -> Login, logout, and active user/profile session endpoints
 - `src/app/api/documents/route.ts`, `[id]/route.ts` -> List/create and get/rename/delete document endpoints
 - `src/app/api/documents/upload-url/route.ts` -> Signed upload URL generation endpoint
 - `src/app/api/documents/signed-urls/route.ts`, `[id]/signed-url/route.ts` -> Batch and single signed preview/download URL endpoints
-- `src/app/api/families/members/route.ts`, `api/health/route.ts` -> Family member list and `/api/health` (`supabaseConfigured` probe)
+- `src/app/api/families/members/route.ts`, `api/health/route.ts` -> Family member list and `/api/health` (`NO_STORE_HEADERS`, lightweight DB `head` probe -> `ok`/`degraded`)
 - `src/components/auth/login-form.tsx`, `src/components/theme-provider.tsx` -> Login form and theme provider
 - `src/components/ui/*` -> `shadcn`/Base UI primitives (`alert-dialog`, `badge`, `button`, `card`, `dialog`, `dropdown-menu`, `input`, `label`, `select`, `separator`, `skeleton`, `sonner`)
 - `src/components/vault/*` -> `app-shell.tsx`, `brand-logo.tsx`, `document-browser.tsx`, `document-card.tsx`, `document-dialogs.tsx`, `document-icon.tsx`, `install-app-tip.tsx`, `loading-skeletons.tsx`, `theme-toggle.tsx`, `upload-form.tsx`
@@ -32,14 +32,14 @@ description: FamilyVault architecture, file map, database, deployment and known 
 - `src/lib/validation/{auth,documents}.ts` -> Zod schemas for auth and document payloads
 - `src/lib/{constants,env,env.server,format,preview-data,signed-url-client,utils,workspace-state}.ts` -> Env validation, formatting, constants, auto-renewing signed URL client, preview/workspace state
 - `src/types/database.ts` -> Supabase database TypeScript definitions
-- `supabase/migrations/0001..0005_*.sql`, `supabase/seed.example.sql` -> Ordered SQL migrations and seed template
+- `supabase/migrations/0001..0006_*.sql`, `supabase/seed.example.sql` -> Ordered SQL migrations and seed template
 - `tests/e2e/responsive-and-functional.mjs`, `tests/integration/supabase-permissions.integration.test.ts`, `**/__tests__/*` -> Playwright E2E, live Supabase RLS integration, and Vitest unit tests
 - `docs/{SUPABASE_SETUP,PRODUCTION_CHECKLIST}.md`, `vercel.json`, `components.json` -> Setup/deploy guides, Vercel config, shadcn config
 
 ## Key flows
 - **Auth**: Supabase email/password accounts linked in `public.families` and `public.profiles` (`individual` or common `family` role). Handled via `/api/auth/{login,logout,me}`, `src/lib/auth/{session,permissions}.ts`, and `src/proxy.ts`.
-- **Upload**: `src/app/upload/page.tsx` + `upload-form.tsx` with `/api/documents/upload-url` and `/api/documents` (`file-signature.ts`, `upload-helpers.ts`, `validation/documents.ts`). Supported files are validated by extension, MIME type, and file content signature and stored unmodified in private bucket `family-documents`. Common `family` account can upload for any family member.
-- **Shared documents**: Governed by `0005_shared_family_documents.sql`, RLS, and `permissions.ts`. `individual` accounts access only their own files; common `family` account can view, search, preview, download, upload for members, and rename family documents, while `DELETE` is blocked at API, RLS, trigger, and Storage policy levels. Access uses short-lived (`60s`) signed URLs renewed client-side (`signed-url-client.ts`).
+- **Upload**: `src/app/upload/page.tsx` + `upload-form.tsx` with `/api/documents/upload-url` and `/api/documents` (`file-signature.ts`, `upload-helpers.ts`, `validation/documents.ts`). Browser wraps `File` with canonical `mimeType` and uploads directly via `uploadToSignedUrl`; server verifies stored `objectInfo.size`, `objectInfo.contentType`, and first-1 KB Range magic bytes before inserting DB metadata, with best-effort orphan cleanup on failure (guarded against deleting committed rows).
+- **Browsing, Pagination & Sharing**: Governed by `0005_shared_family_documents.sql`, RLS, and `permissions.ts`. `DocumentBrowser` searches/filters all loaded metadata and renders in pages of `24` (`DOCUMENTS_PAGE_SIZE`) with `"Show more"`, batch-signing thumbnails only for currently rendered cards (`300s` TTL via `THUMBNAIL_SIGNED_URL_TTL_SECONDS`, one-time refresh on error). Previews/downloads use `60s` (`SIGNED_URL_TTL_SECONDS`) signed URLs (`<Image unoptimized>` in preview dialog); `DELETE` uses DB-first removal with one Storage retry (`storageCleanupPending` if still failing). Query failures trigger `src/app/error.tsx` retry UI instead of showing an empty vault.
 
 ## Database tables
 - `public.families` — Family tenant records
@@ -52,6 +52,7 @@ description: FamilyVault architecture, file map, database, deployment and known 
   3. `0003_permission_hardening.sql`
   4. `0004_service_role_grants.sql`
   5. `0005_shared_family_documents.sql`
+  6. `0006_security_and_performance_hardening.sql`
 
 ## Commands
 - `npm run dev` / `npm run build` / `npm run start` — Next.js dev server, production build, and start
@@ -75,10 +76,11 @@ description: FamilyVault architecture, file map, database, deployment and known 
 ## Known limits
 - **Direct-to-Supabase uploads**: Uploads use signed direct-to-Supabase URLs (`/api/documents/upload-url`), bypassing Vercel's `4.5 MB` function body limit (supports up to `25 MB`); never route file bytes through an API route.
 - **Allowed formats**: Only `PDF`, `JPG`, `JPEG`, `PNG`, `DOC`, `DOCX`, `XLS`, `XLSX` (validated by extension, MIME, and file signature; stored byte-for-byte without compression).
-- **Signed URLs**: Expire in `60s`; previews/downloads rely on client-side auto-renewal (`signed-url-client.ts`).
-- **Next.js `16.4.6`**: Breaking differences vs older Next.js (e.g., `src/proxy.ts`); consult `node_modules/next/dist/docs/` or Context7 before coding.
+- **Signed URLs & Pagination**: Thumbnails batch-sign rendered cards only (`24/page`) with a `300s` TTL; single previews/downloads expire in `60s` with client-side auto-renewal (`signed-url-client.ts`).
+- **Validation & Resilience**: `displayName` max length is `160` chars across upload and rename schemas; `error.tsx` catches query failures with a safe retry button; `DELETE` retries Storage once (`storageCleanupPending` fallback).
+- **Next.js `16.4.6`**: Breaking differences vs older Next.js (`src/proxy.ts`, `error.tsx` `retry()`); consult `node_modules/next/dist/docs/` or Context7 before coding.
 
 ## Do not touch
 - `.env.local` — never read, edit, or commit.
 - `AGENTS.md` `<!-- BEGIN:nextjs-agent-rules --> ... <!-- END:nextjs-agent-rules -->` block — auto-managed by `next dev`.
-- Already-applied SQL migrations (`supabase/migrations/0001..0005_*.sql`) — check Supabase schema before DB changes, ask before any write, and add new migrations rather than mutating history or weakening `DELETE`/RLS/trigger protections.
+- Already-applied SQL migrations (`supabase/migrations/0001..0006_*.sql`) — check Supabase schema before DB changes, ask before any write, and add new migrations rather than mutating history or weakening `DELETE`/RLS/trigger protections.
