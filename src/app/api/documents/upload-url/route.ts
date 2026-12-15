@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   ForbiddenError,
   hasValidStoragePathScope,
+  resolveAuthorizedUploadOwner,
   toApiErrorResponse,
   ValidationError,
 } from "@/lib/auth/permissions";
@@ -19,6 +20,7 @@ import {
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   cleanupUploadSchema,
+  pgUuidSchema,
   prepareUploadSchema,
 } from "@/lib/validation/documents";
 
@@ -124,15 +126,47 @@ export async function DELETE(request: Request) {
       throw new ForbiddenError("Invalid document storage scope.");
     }
 
-    const [pathFamilyId, pathOwnerId, pathDocId] = segments;
+    const [pathFamilyId, pathOwnerId, pathDocId, fileSegment] = segments;
+    if (
+      !pgUuidSchema.safeParse(pathFamilyId).success ||
+      !pgUuidSchema.safeParse(pathOwnerId).success ||
+      !pgUuidSchema.safeParse(pathDocId).success ||
+      !fileSegment ||
+      fileSegment === "." ||
+      fileSegment === ".."
+    ) {
+      throw new ForbiddenError("Invalid document storage scope.");
+    }
+
     if (parsed.data.documentId && parsed.data.documentId !== pathDocId) {
       throw new ForbiddenError("Document identifier mismatch.");
+    }
+
+    const allowedPrefix =
+      profile.role === "individual"
+        ? `${profile.family_id}/${profile.id}/`
+        : `${profile.family_id}/`;
+
+    if (!parsed.data.storagePath.startsWith(allowedPrefix)) {
+      throw new ForbiddenError(
+        profile.role === "individual"
+          ? "Individual accounts cannot clean up another member's files."
+          : "Invalid document storage scope."
+      );
     }
 
     if (profile.role === "individual" && pathOwnerId !== profile.id) {
       throw new ForbiddenError(
         "Individual accounts cannot clean up another member's files."
       );
+    }
+
+    if (profile.role === "family" && pathOwnerId !== profile.id) {
+      await resolveAuthorizedUploadOwner({
+        supabase,
+        actor: profile,
+        requestedOwnerProfileId: pathOwnerId,
+      });
     }
 
     if (
@@ -149,12 +183,19 @@ export async function DELETE(request: Request) {
       throw new ForbiddenError("Invalid document storage scope.");
     }
 
-    const { data: committedDoc } = await supabase
+    const { data: committedDoc, error: committedDocError } = await supabase
       .from("documents")
       .select("id")
       .eq("family_id", profile.family_id)
       .eq("storage_path", parsed.data.storagePath)
       .maybeSingle<{ id: string }>();
+
+    if (committedDocError) {
+      return NextResponse.json(
+        { error: "Unable to verify upload status. Please try again." },
+        { status: 502, headers: NO_STORE_HEADERS }
+      );
+    }
 
     if (committedDoc) {
       return NextResponse.json(

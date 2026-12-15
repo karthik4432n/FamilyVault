@@ -78,6 +78,7 @@ function createDirectUploadSupabaseMock(options?: {
   objectInfo?: { size?: number; contentType?: string } | null;
   objectInfoError?: { message: string } | null;
   existingDoc?: { id: string } | null;
+  existingDocError?: { message: string } | null;
   insertError?: { message: string } | null;
 }) {
   const createSignedUploadUrl = vi.fn(async (path: string) => {
@@ -141,7 +142,7 @@ function createDirectUploadSupabaseMock(options?: {
   docSelectChain.eq = vi.fn(() => docSelectChain);
   docSelectChain.maybeSingle = vi.fn(async () => ({
     data: options?.existingDoc ?? null,
-    error: null,
+    error: options?.existingDocError ?? null,
   }));
 
   const profileChain: Record<string, unknown> = {};
@@ -574,6 +575,7 @@ describe("Direct-to-Supabase signed upload & finalize API", () => {
       })
     );
     expect(delOk.status).toBe(200);
+    expect(mockUncommitted.storageRemove).toHaveBeenCalledTimes(1);
     expect(mockUncommitted.storageRemove).toHaveBeenCalledWith([orphanPath]);
 
     // Committed document cannot be removed via cleanup endpoint
@@ -590,5 +592,79 @@ describe("Direct-to-Supabase signed upload & finalize API", () => {
     );
     expect(delBlocked.status).toBe(409);
     expect(mockCommitted.storageRemove).not.toHaveBeenCalled();
+    expect(mockCreateAdminClient).not.toHaveBeenCalled();
+  });
+
+  it("aborts cleanup DELETE with 502 and skips Storage deletion when committedDoc lookup errors", async () => {
+    mockRequireAuth.mockResolvedValue({ profile: commonProfile });
+    const mockLookupError = createDirectUploadSupabaseMock({
+      existingDoc: null,
+      existingDocError: { message: "Database timeout" },
+    });
+    mockCreateServerClient.mockResolvedValue(mockLookupError.client);
+
+    const orphanPath = `${familyA}/${commonProfile.id}/dddddddd-dddd-4ddd-8ddd-ddddddddddd2/orphan.pdf`;
+    const res = await cleanupUploadDelete(
+      jsonRequest("http://localhost/api/documents/upload-url", "DELETE", {
+        documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd2",
+        storagePath: orphanPath,
+      })
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(502);
+    expect(body.error).toBe("Unable to verify upload status. Please try again.");
+    expect(mockLookupError.storageRemove).not.toHaveBeenCalled();
+    expect(mockCreateAdminClient).not.toHaveBeenCalled();
+  });
+
+  it("rejects cleanup DELETE with 403 when storagePath is outside caller's allowed prefix", async () => {
+    // Individual caller attempting another member's prefix in the same family
+    mockRequireAuth.mockResolvedValue({ profile: dadProfile });
+    const mockIndividualOther = createDirectUploadSupabaseMock({
+      existingDoc: null,
+    });
+    mockCreateServerClient.mockResolvedValue(mockIndividualOther.client);
+
+    const momPath = `${familyA}/${momProfile.id}/dddddddd-dddd-4ddd-8ddd-ddddddddddd3/mom.pdf`;
+    const resIndividualOther = await cleanupUploadDelete(
+      jsonRequest("http://localhost/api/documents/upload-url", "DELETE", {
+        documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd3",
+        storagePath: momPath,
+      })
+    );
+    expect(resIndividualOther.status).toBe(403);
+    expect(mockIndividualOther.storageRemove).not.toHaveBeenCalled();
+    expect(mockCreateAdminClient).not.toHaveBeenCalled();
+
+    // Family caller attempting another family's prefix or an external profile owner
+    mockRequireAuth.mockResolvedValue({ profile: commonProfile });
+    const mockFamilyOther = createDirectUploadSupabaseMock({
+      targetProfileLookup: null,
+      existingDoc: null,
+    });
+    mockCreateServerClient.mockResolvedValue(mockFamilyOther.client);
+
+    const otherFamilyPath = `${familyB}/${externalProfile.id}/dddddddd-dddd-4ddd-8ddd-ddddddddddd4/ext.pdf`;
+    const resOtherFamily = await cleanupUploadDelete(
+      jsonRequest("http://localhost/api/documents/upload-url", "DELETE", {
+        documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd4",
+        storagePath: otherFamilyPath,
+      })
+    );
+    expect(resOtherFamily.status).toBe(403);
+    expect(mockFamilyOther.storageRemove).not.toHaveBeenCalled();
+    expect(mockCreateAdminClient).not.toHaveBeenCalled();
+
+    const spoofedOwnerPath = `${familyA}/${externalProfile.id}/dddddddd-dddd-4ddd-8ddd-ddddddddddd5/ext.pdf`;
+    const resSpoofedOwner = await cleanupUploadDelete(
+      jsonRequest("http://localhost/api/documents/upload-url", "DELETE", {
+        documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd5",
+        storagePath: spoofedOwnerPath,
+      })
+    );
+    expect(resSpoofedOwner.status).toBe(403);
+    expect(mockFamilyOther.storageRemove).not.toHaveBeenCalled();
+    expect(mockCreateAdminClient).not.toHaveBeenCalled();
   });
 });
