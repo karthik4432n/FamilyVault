@@ -131,7 +131,7 @@ export async function getAccessibleFamilyMembers(
     .order("full_name", { ascending: true });
 
   if (error || !data) {
-    return [];
+    throw new Error("Unable to load family members.");
   }
 
   return data as ProfileRecord[];

@@ -137,6 +137,23 @@ describe("Auth session context helpers", () => {
     const familyMembers = await getAccessibleFamilyMembers(familyProfile);
     expect(familyMembers).toHaveLength(1);
     expect(familyMembers[0].full_name).toBe("Dad");
+
+    mockFrom.mockReturnValue({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            order: async () => ({
+              data: null,
+              error: { message: "relation public.profiles permission denied" },
+            }),
+          }),
+        }),
+      }),
+    });
+
+    await expect(getAccessibleFamilyMembers(familyProfile)).rejects.toThrow(
+      "Unable to load family members."
+    );
   });
 
   it("sanitizes post-login redirect paths against open redirects", () => {

@@ -54,8 +54,14 @@ export async function getWorkspaceViewState(
           )
           .eq("family_id", profile.family_id)
           .order("created_at", { ascending: false })
-      : Promise.resolve({ data: [] as DocumentRecord[] }),
+      : Promise.resolve({ data: [] as DocumentRecord[], error: null }),
   ]);
+
+  if (documentsQueryResult.error || !documentsQueryResult.data) {
+    throw new Error(
+      "Couldn't load FamilyVault. Please check your connection and try again."
+    );
+  }
 
   const memberNameById = new Map<string, string>();
   for (const member of familyMembers) {
@@ -67,7 +73,7 @@ export async function getWorkspaceViewState(
   );
 
   const documents: DocumentWithOwner[] = (
-    (documentsQueryResult.data ?? []) as DocumentRecord[]
+    documentsQueryResult.data as DocumentRecord[]
   ).map((doc) => ({
     ...doc,
     owner_name:
