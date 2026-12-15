@@ -1,12 +1,8 @@
-import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   ForbiddenError,
-  hasValidStoragePathScope,
   listAuthorizedDocuments,
-  resolveAuthorizedUploadOwner,
   toApiErrorResponse,
   ValidationError,
 } from "@/lib/auth/permissions";
@@ -17,48 +13,17 @@ import {
   STORAGE_BUCKET_NAME,
 } from "@/lib/constants";
 import { isSupabaseConfigured } from "@/lib/env";
-import { validateFileSignature } from "@/lib/security/file-signature";
 import {
   assertSameOrigin,
   NO_STORE_HEADERS,
 } from "@/lib/security/request-guards";
 import {
-  createSupabaseAdminClient,
-  createSupabaseServerClient,
-} from "@/lib/supabase/server";
-import {
-  buildDocumentStoragePath,
-  resolveDisplayName,
-  sanitizeOriginalFilename,
-  validateUploadFile,
-} from "@/lib/validation/documents";
-import type {
-  DocumentRecord,
-  FileCategoryFilter,
-  UserRole,
-} from "@/types/database";
-
-async function cleanupOrphanedStorageObject(
-  supabase: SupabaseClient,
-  actorRole: UserRole,
-  storagePath: string
-): Promise<void> {
-  try {
-    if (actorRole === "individual") {
-      const { error } = await supabase.storage
-        .from(STORAGE_BUCKET_NAME)
-        .remove([storagePath]);
-      if (!error) return;
-    }
-
-    // Common family accounts intentionally lack Storage DELETE RLS permission,
-    // so rollback of a failed upload's orphaned object runs server-side only.
-    const admin = createSupabaseAdminClient();
-    await admin.storage.from(STORAGE_BUCKET_NAME).remove([storagePath]);
-  } catch {
-    // Best-effort cleanup; never mask the primary upload error response.
-  }
-}
+  buildAuthorizedUploadPlan,
+  cleanupOrphanedStorageObject,
+} from "@/lib/storage/upload-helpers";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { finalizeUploadSchema } from "@/lib/validation/documents";
+import type { DocumentRecord, FileCategoryFilter } from "@/types/database";
 
 export async function GET(request: Request) {
   if (!isSupabaseConfigured()) {
@@ -87,7 +52,10 @@ export async function GET(request: Request) {
       ownerProfileId,
     });
 
-    return NextResponse.json({ documents }, { status: 200, headers: NO_STORE_HEADERS });
+    return NextResponse.json(
+      { documents },
+      { status: 200, headers: NO_STORE_HEADERS }
+    );
   } catch (error) {
     return toApiErrorResponse(error);
   }
@@ -107,132 +75,99 @@ export async function POST(request: Request) {
     const { profile } = authCtx;
     const supabase = authCtx.supabase ?? (await createSupabaseServerClient());
 
-    let formData: FormData;
-    try {
-      formData = await request.formData();
-    } catch {
-      throw new ValidationError("Please choose a valid file to upload.");
-    }
-
-    const rawFile = formData.get("file");
-    if (
-      !rawFile ||
-      typeof rawFile !== "object" ||
-      typeof (rawFile as File).arrayBuffer !== "function" ||
-      typeof (rawFile as File).name !== "string"
-    ) {
-      throw new ValidationError("Please choose a file from your device.");
-    }
-
-    const uploadedFile = rawFile as File;
-    const originalFilename = sanitizeOriginalFilename(uploadedFile.name);
-    const fileValidation = validateUploadFile({
-      filename: originalFilename,
-      mimeType: uploadedFile.type ?? "",
-      size: uploadedFile.size,
-    });
-
-    if (!fileValidation.valid || !fileValidation.canonicalMimeType || !fileValidation.extension) {
-      throw new ValidationError(
-        fileValidation.error ?? "Unable to validate the selected file."
+    const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+    if (!contentType.includes("application/json")) {
+      return NextResponse.json(
+        {
+          error:
+            "File uploads must go directly to Supabase Storage via /api/documents/upload-url.",
+        },
+        { status: 415, headers: NO_STORE_HEADERS }
       );
     }
 
-    // Read exact untouched file bytes; never compress, resize, or transform.
-    const rawBytes = new Uint8Array(await uploadedFile.arrayBuffer());
-    if (rawBytes.byteLength <= 0) {
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      throw new ValidationError("Invalid upload confirmation payload.");
+    }
+
+    const parsed = finalizeUploadSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new ValidationError(
+        parsed.error.issues[0]?.message ?? "Unable to confirm document upload."
+      );
+    }
+
+    const plan = await buildAuthorizedUploadPlan({
+      supabase,
+      actor: profile,
+      filename: parsed.data.originalFilename,
+      mimeType: parsed.data.mimeType,
+      fileSize: parsed.data.fileSize,
+      displayName: parsed.data.displayName,
+      requestedOwnerProfileId: parsed.data.ownerProfileId,
+      shareWithFamily: parsed.data.shareWithFamily,
+      documentId: parsed.data.documentId,
+    });
+
+    if (parsed.data.storagePath !== plan.storagePath) {
+      throw new ForbiddenError("Invalid document storage path.");
+    }
+
+    // Verify the object exists in Supabase Storage before inserting DB metadata.
+    const { data: objectInfo, error: infoError } = await supabase.storage
+      .from(STORAGE_BUCKET_NAME)
+      .info(plan.storagePath);
+
+    if (infoError || !objectInfo) {
+      return NextResponse.json(
+        {
+          error:
+            "Uploaded file could not be verified in storage. Please try again.",
+        },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const actualSize =
+      typeof objectInfo.size === "number" ? objectInfo.size : plan.fileSize;
+
+    if (!Number.isFinite(actualSize) || actualSize <= 0) {
+      await cleanupOrphanedStorageObject(
+        supabase,
+        profile.role,
+        plan.storagePath
+      );
       throw new ValidationError("The selected file appears to be empty.");
     }
-    if (rawBytes.byteLength > MAX_FILE_SIZE_BYTES) {
+
+    if (actualSize > MAX_FILE_SIZE_BYTES) {
+      await cleanupOrphanedStorageObject(
+        supabase,
+        profile.role,
+        plan.storagePath
+      );
       throw new ValidationError(
         `File is too large. Maximum allowed size is ${MAX_FILE_SIZE_LABEL}.`
       );
     }
 
-    const signatureCheck = validateFileSignature(
-      rawBytes,
-      fileValidation.extension
-    );
-    if (!signatureCheck.valid) {
-      throw new ValidationError(
-        signatureCheck.error ??
-          "The file content does not match its extension. Please upload a valid document."
-      );
-    }
-
-    const rawOwnerId = formData.get("ownerProfileId");
-    const requestedOwnerProfileId =
-      typeof rawOwnerId === "string" ? rawOwnerId : undefined;
-    const rawShareWithFamily = formData.get("shareWithFamily");
-    const shareWithFamily =
-      typeof rawShareWithFamily === "string" &&
-      rawShareWithFamily.toLowerCase() === "true";
-
-    const { ownerProfileId, ownerName, isSharedWithFamily } =
-      await resolveAuthorizedUploadOwner({
-        supabase,
-        actor: profile,
-        requestedOwnerProfileId,
-        shareWithFamily,
-      });
-
-    const rawDisplayName = formData.get("displayName");
-    const displayName = resolveDisplayName(
-      typeof rawDisplayName === "string" ? rawDisplayName : undefined,
-      originalFilename
-    );
-
-    const documentId = crypto.randomUUID();
-    const storagePath = buildDocumentStoragePath({
-      familyId: profile.family_id,
-      ownerProfileId,
-      documentId,
-      originalFilename,
-    });
-
-    if (
-      !hasValidStoragePathScope(
-        {
-          id: documentId,
-          family_id: profile.family_id,
-          owner_profile_id: ownerProfileId,
-          storage_path: storagePath,
-        },
-        profile.family_id
-      )
-    ) {
-      throw new ForbiddenError("Invalid document storage scope.");
-    }
-
-    // Step 1: Upload raw bytes using authenticated user's JWT & Storage RLS policies
-    const { error: storageError } = await supabase.storage
-      .from(STORAGE_BUCKET_NAME)
-      .upload(storagePath, rawBytes, {
-        contentType: fileValidation.canonicalMimeType,
-        upsert: false,
-      });
-
-    if (storageError) {
-      return NextResponse.json(
-        { error: "Unable to upload. Please try again." },
-        { status: 502 }
-      );
-    }
-
-    // Step 2: Persist metadata record under authenticated user's PostgreSQL RLS policies
+    // Persist metadata row under authenticated user's PostgreSQL RLS policies.
     const { data: insertedDoc, error: insertError } = await supabase
       .from("documents")
       .insert({
-        id: documentId,
+        id: plan.documentId,
         family_id: profile.family_id,
-        owner_profile_id: ownerProfileId,
+        owner_profile_id: plan.ownerProfileId,
         uploaded_by: profile.id,
-        original_filename: originalFilename,
-        display_name: displayName,
-        storage_path: storagePath,
-        mime_type: fileValidation.canonicalMimeType,
-        file_size: rawBytes.byteLength,
-        is_shared_with_family: isSharedWithFamily,
+        original_filename: plan.originalFilename,
+        display_name: plan.displayName,
+        storage_path: plan.storagePath,
+        mime_type: plan.canonicalMimeType,
+        file_size: actualSize,
+        is_shared_with_family: plan.isSharedWithFamily,
       })
       .select(
         "id, family_id, owner_profile_id, uploaded_by, original_filename, display_name, storage_path, mime_type, file_size, is_shared_with_family, created_at, updated_at"
@@ -240,10 +175,14 @@ export async function POST(request: Request) {
       .single<DocumentRecord>();
 
     if (insertError || !insertedDoc) {
-      await cleanupOrphanedStorageObject(supabase, profile.role, storagePath);
+      await cleanupOrphanedStorageObject(
+        supabase,
+        profile.role,
+        plan.storagePath
+      );
       return NextResponse.json(
         { error: "Unable to save your document. Please try again." },
-        { status: 500 }
+        { status: 500, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -258,7 +197,7 @@ export async function POST(request: Request) {
       {
         document: {
           ...insertedDoc,
-          owner_name: ownerName,
+          owner_name: plan.ownerName,
         },
       },
       { status: 201, headers: NO_STORE_HEADERS }

@@ -34,6 +34,35 @@ export const renameDocumentSchema = z.object({
     ),
 });
 
+export const prepareUploadSchema = z.object({
+  filename: z.string().min(1, "Please choose a file from your device."),
+  mimeType: z.string().default(""),
+  fileSize: z.number().finite("Invalid file size."),
+  displayName: z.string().max(MAX_DISPLAY_NAME_LENGTH * 2).optional(),
+  ownerProfileId: z
+    .union([pgUuidSchema, z.literal(ALL_FAMILY_OWNER_OPTION)])
+    .optional(),
+  shareWithFamily: z.boolean().optional().default(false),
+});
+
+export const finalizeUploadSchema = z.object({
+  documentId: pgUuidSchema,
+  storagePath: z.string().min(1, "Invalid document storage path."),
+  originalFilename: z.string().min(1, "Please choose a file with a valid filename."),
+  displayName: z.string().max(MAX_DISPLAY_NAME_LENGTH * 2).optional(),
+  mimeType: z.string().min(1, "Invalid file MIME type."),
+  fileSize: z.number().finite("Invalid file size."),
+  ownerProfileId: z
+    .union([pgUuidSchema, z.literal(ALL_FAMILY_OWNER_OPTION)])
+    .optional(),
+  shareWithFamily: z.boolean().optional().default(false),
+});
+
+export const cleanupUploadSchema = z.object({
+  storagePath: z.string().min(1, "Invalid document storage path."),
+  documentId: pgUuidSchema.optional(),
+});
+
 export const documentFilterSchema = z.object({
   query: z.string().trim().max(120).default(""),
   fileType: z

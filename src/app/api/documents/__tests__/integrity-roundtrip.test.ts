@@ -23,7 +23,8 @@ vi.mock("@/lib/supabase/server", () => ({
   createSupabaseAdminClient: vi.fn(),
 }));
 
-import { POST as uploadPost } from "@/app/api/documents/route";
+import { POST as finalizePost } from "@/app/api/documents/route";
+import { POST as prepareUploadUrlPost } from "@/app/api/documents/upload-url/route";
 import {
   DELETE as deleteDoc,
   PATCH as renameDoc,
@@ -138,20 +139,43 @@ function createStatefulVaultMock() {
   });
 
   const storage = {
-    from: vi.fn(() => ({
-      upload: vi.fn(
+    from: vi.fn((bucketName: string) => {
+      void bucketName;
+      return {
+      createSignedUploadUrl: vi.fn(async (storagePath: string) => ({
+        data: {
+          signedUrl: `https://storage.example.supabase.co/object/upload/sign/${storagePath}?token=upload-tok`,
+          path: storagePath,
+          token: "upload-tok",
+        },
+        error: null,
+      })),
+      uploadToSignedUrl: vi.fn(
         async (
           storagePath: string,
-          bytes: Uint8Array,
-          opts: { contentType: string; upsert: boolean }
+          _token: string,
+          fileBody: Uint8Array,
+          opts: { contentType: string }
         ) => {
           storageObjects.set(storagePath, {
-            bytes: new Uint8Array(bytes),
+            bytes: new Uint8Array(fileBody),
             contentType: opts.contentType,
           });
-          return { error: null };
+          return { data: { path: storagePath }, error: null };
         }
       ),
+      info: vi.fn(async (storagePath: string) => {
+        const obj = storageObjects.get(storagePath);
+        if (!obj) return { data: null, error: { message: "NoSuchKey" } };
+        return {
+          data: {
+            name: storagePath,
+            size: obj.bytes.byteLength,
+            content_type: obj.contentType,
+          },
+          error: null,
+        };
+      }),
       createSignedUrl: vi.fn(
         async (
           storagePath: string,
@@ -175,7 +199,8 @@ function createStatefulVaultMock() {
         for (const p of paths) storageObjects.delete(p);
         return { error: null };
       }),
-    })),
+    };
+    }),
   };
 
   return { client: { from, storage }, storageObjects, dbRows };
@@ -192,26 +217,49 @@ describe("Original file byte-for-byte & metadata preservation lifecycle", () => 
     const vault = createStatefulVaultMock();
     mockCreateServerClient.mockResolvedValue(vault.client);
 
-    // High-entropy binary payload with PNG header (no compression/alteration permitted)
-    const originalBytes = new Uint8Array(4096);
-    originalBytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
-    for (let i = 8; i < originalBytes.length; i += 1) {
+    // High-entropy binary payload (5.26 MB) with JPG header (no compression/alteration permitted)
+    const originalBytes = new Uint8Array(5_515_510);
+    originalBytes.set([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10], 0);
+    for (let i = 6; i < originalBytes.length; i += 1) {
       originalBytes[i] = (i * 37 + 13) % 256;
     }
     const originalDigest = sha256(originalBytes);
 
-    const form = new FormData();
-    form.append(
-      "file",
-      new File([originalBytes], "Original Scan (High-Res).png", {
-        type: "image/png",
+    const prepareRes = await prepareUploadUrlPost(
+      new Request("http://localhost/api/documents/upload-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          filename: "Original Scan (High-Res).jpg",
+          mimeType: "image/jpeg",
+          fileSize: originalBytes.byteLength,
+        }),
       })
     );
+    expect(prepareRes.status).toBe(200);
+    const prepared = await prepareRes.json();
 
-    const uploadRes = await uploadPost(
+    // Simulated browser uploadToSignedUrl directly to Storage
+    const bucket = vault.client.storage.from("family-documents");
+    const uploadResult = await bucket.uploadToSignedUrl(
+      prepared.storagePath,
+      prepared.token,
+      originalBytes,
+      { contentType: prepared.mimeType }
+    );
+    expect(uploadResult.error).toBeNull();
+
+    const uploadRes = await finalizePost(
       new Request("http://localhost/api/documents", {
         method: "POST",
-        body: form,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          documentId: prepared.documentId,
+          storagePath: prepared.storagePath,
+          originalFilename: "Original Scan (High-Res).jpg",
+          mimeType: prepared.mimeType,
+          fileSize: originalBytes.byteLength,
+        }),
       })
     );
     expect(uploadRes.status).toBe(201);
@@ -233,9 +281,9 @@ describe("Original file byte-for-byte & metadata preservation lifecycle", () => 
     };
     expect(renamedPayload.document.display_name).toBe("Dad Passport Scan");
     expect(renamedPayload.document.original_filename).toBe(
-      "Original Scan (High-Res).png"
+      "Original Scan (High-Res).jpg"
     );
-    expect(renamedPayload.document.mime_type).toBe("image/png");
+    expect(renamedPayload.document.mime_type).toBe("image/jpeg");
     expect(renamedPayload.document.file_size).toBe(originalBytes.byteLength);
 
     // Request signed download URL and verify exact stored bytes + renamed download filename with preserved extension
@@ -248,14 +296,14 @@ describe("Original file byte-for-byte & metadata preservation lifecycle", () => 
     );
     expect(signedRes.status).toBe(200);
     const signedData = await signedRes.json();
-    expect(signedData.filename).toBe("Dad Passport Scan.png");
+    expect(signedData.filename).toBe("Dad Passport Scan.jpg");
     expect(signedData.url).toContain(
-      encodeURIComponent("Dad Passport Scan.png")
+      encodeURIComponent("Dad Passport Scan.jpg")
     );
 
     const stored = vault.storageObjects.get(document.storage_path);
     expect(stored).toBeDefined();
-    expect(stored?.contentType).toBe("image/png");
+    expect(stored?.contentType).toBe("image/jpeg");
     expect(sha256(stored!.bytes)).toBe(originalDigest);
 
     // Delete cleans up both DB row and storage object

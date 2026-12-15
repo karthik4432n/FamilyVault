@@ -29,15 +29,23 @@ import {
 import {
   ALL_FAMILY_OWNER_OPTION,
   MAX_FILE_SIZE_LABEL,
+  STORAGE_BUCKET_NAME,
   SUPPORTED_ACCEPT_ATTRIBUTE,
 } from "@/lib/constants";
 import { formatFileSize } from "@/lib/format";
+import { validateFileSignature } from "@/lib/security/file-signature";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import {
   resolveDisplayName,
   validateUploadFile,
 } from "@/lib/validation/documents";
-import type { DocumentWithOwner, ProfileRecord } from "@/types/database";
+import type {
+  DocumentWithOwner,
+  FinalizeUploadPayload,
+  ProfileRecord,
+  SignedUploadUrlResponse,
+} from "@/types/database";
 
 interface UploadFormProps {
   profile: ProfileRecord;
@@ -51,41 +59,19 @@ interface UploadApiResponse {
   error?: string;
 }
 
-function sendUploadRequest(
-  formData: FormData,
-  onProgress: (percent: number) => void
-): Promise<{ status: number; data: UploadApiResponse }> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/documents", true);
-
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable && event.total > 0) {
-        const pct = Math.min(100, Math.round((event.loaded / event.total) * 100));
-        onProgress(pct);
-      }
-    };
-
-    xhr.onload = () => {
-      let data: UploadApiResponse = {};
-      try {
-        data = JSON.parse(xhr.responseText || "{}") as UploadApiResponse;
-      } catch {
-        data = {};
-      }
-      resolve({ status: xhr.status, data });
-    };
-
-    xhr.onerror = () => {
-      reject(new Error("NETWORK_ERROR"));
-    };
-
-    xhr.onabort = () => {
-      reject(new Error("ABORTED"));
-    };
-
-    xhr.send(formData);
-  });
+async function cleanupOrphanedUpload(
+  documentId: string,
+  storagePath: string
+): Promise<void> {
+  try {
+    await fetch("/api/documents/upload-url", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ documentId, storagePath }),
+    });
+  } catch {
+    // Best-effort orphan cleanup; never mask the primary upload error.
+  }
 }
 
 export function UploadForm({
@@ -159,6 +145,21 @@ export function UploadForm({
       return;
     }
 
+    const validation = validateUploadFile({
+      filename: selectedFile.name,
+      mimeType: selectedFile.type,
+      size: selectedFile.size,
+    });
+
+    if (
+      !validation.valid ||
+      !validation.extension ||
+      !validation.canonicalMimeType
+    ) {
+      setFileError(validation.error ?? "Unable to use this file.");
+      return;
+    }
+
     const finalName = resolveDisplayName(customName, selectedFile.name);
 
     if (isPreviewMode) {
@@ -170,31 +171,127 @@ export function UploadForm({
 
     submittingRef.current = true;
     setIsUploading(true);
-    setUploadProgress(0);
+    setUploadProgress(5);
     setSubmitError(null);
 
+    let preparedUpload: SignedUploadUrlResponse | null = null;
+    let uploadedToStorage = false;
+
     try {
-      const formData = new FormData();
-      formData.append("file", selectedFile);
-      if (customName.trim()) {
-        formData.append("displayName", customName.trim());
-      }
-      if (isFamilyAccount) {
-        formData.append("ownerProfileId", selectedOwnerId);
-        if (selectedOwnerId === ALL_FAMILY_OWNER_OPTION) {
-          formData.append("shareWithFamily", "true");
-        }
-      } else if (shareWithFamily) {
-        formData.append("shareWithFamily", "true");
+      // Read only the first 1 KB header to validate file signature before uploading
+      const headerSlice = selectedFile.slice(0, 1024);
+      const headerBytes = new Uint8Array(await headerSlice.arrayBuffer());
+      const signatureCheck = validateFileSignature(
+        headerBytes,
+        validation.extension
+      );
+      if (!signatureCheck.valid) {
+        const message =
+          signatureCheck.error ??
+          "The file content does not match its extension. Please upload a valid document.";
+        setFileError(message);
+        toast.error(message);
+        return;
       }
 
-      const { status, data } = await sendUploadRequest(formData, (pct) => {
-        setUploadProgress(pct);
+      setUploadProgress(15);
+
+      // Step 1: Request a short-lived signed upload URL & scoped storage path (JSON only)
+      const effectiveShareWithFamily = isFamilyAccount
+        ? selectedOwnerId === ALL_FAMILY_OWNER_OPTION
+        : shareWithFamily;
+
+      const preparePayload: Record<string, unknown> = {
+        filename: selectedFile.name,
+        mimeType: validation.canonicalMimeType,
+        fileSize: selectedFile.size,
+        displayName: customName.trim() || undefined,
+        shareWithFamily: effectiveShareWithFamily,
+      };
+      if (isFamilyAccount) {
+        preparePayload.ownerProfileId = selectedOwnerId;
+      }
+
+      const prepareRes = await fetch("/api/documents/upload-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(preparePayload),
       });
 
-      if (status < 200 || status >= 300 || !data.document) {
+      const prepareData = (await prepareRes.json().catch(() => ({}))) as Partial<
+        SignedUploadUrlResponse
+      > & { error?: string };
+
+      if (
+        !prepareRes.ok ||
+        !prepareData.documentId ||
+        !prepareData.storagePath ||
+        !prepareData.token
+      ) {
         const message =
-          data.error ?? "Unable to upload. Please try again.";
+          prepareData.error ?? "Unable to prepare upload. Please try again.";
+        setSubmitError(message);
+        toast.error(message);
+        return;
+      }
+
+      preparedUpload = prepareData as SignedUploadUrlResponse;
+      setUploadProgress(45);
+
+      // Step 2: Upload raw untouched file bytes directly from browser to Supabase Storage
+      const supabase = createSupabaseBrowserClient();
+      const { error: storageError } = await supabase.storage
+        .from(STORAGE_BUCKET_NAME)
+        .uploadToSignedUrl(
+          preparedUpload.storagePath,
+          preparedUpload.token,
+          selectedFile,
+          { contentType: preparedUpload.mimeType }
+        );
+
+      if (storageError) {
+        await cleanupOrphanedUpload(
+          preparedUpload.documentId,
+          preparedUpload.storagePath
+        );
+        const message = "Unable to upload file to storage. Please try again.";
+        setSubmitError(message);
+        toast.error(message);
+        return;
+      }
+
+      uploadedToStorage = true;
+      setUploadProgress(85);
+
+      // Step 3: Verify object in storage and persist database metadata row
+      const finalizePayload: FinalizeUploadPayload = {
+        documentId: preparedUpload.documentId,
+        storagePath: preparedUpload.storagePath,
+        originalFilename: preparedUpload.originalFilename,
+        displayName: customName.trim() || undefined,
+        mimeType: preparedUpload.mimeType,
+        fileSize: selectedFile.size,
+        shareWithFamily: effectiveShareWithFamily,
+        ...(isFamilyAccount ? { ownerProfileId: selectedOwnerId } : {}),
+      };
+
+      const finalizeRes = await fetch("/api/documents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(finalizePayload),
+      });
+
+      const finalizeData = (await finalizeRes
+        .json()
+        .catch(() => ({}))) as UploadApiResponse;
+
+      if (!finalizeRes.ok || !finalizeData.document) {
+        await cleanupOrphanedUpload(
+          preparedUpload.documentId,
+          preparedUpload.storagePath
+        );
+        const message =
+          finalizeData.error ?? "Unable to save your document. Please try again.";
         setSubmitError(message);
         toast.error(message);
         return;
@@ -205,6 +302,12 @@ export function UploadForm({
       router.push(backHref);
       router.refresh();
     } catch {
+      if (preparedUpload && uploadedToStorage) {
+        await cleanupOrphanedUpload(
+          preparedUpload.documentId,
+          preparedUpload.storagePath
+        );
+      }
       const offline =
         typeof navigator !== "undefined" && navigator.onLine === false;
       const message = offline

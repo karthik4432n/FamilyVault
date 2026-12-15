@@ -48,9 +48,6 @@ const nextConfig: NextConfig = {
     minimumCacheTTL: 60,
     remotePatterns,
   },
-  experimental: {
-    proxyClientMaxBodySize: "26mb",
-  },
   turbopack: {
     rules: {
       "*.css": {

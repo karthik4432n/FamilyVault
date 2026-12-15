@@ -57,3 +57,28 @@ export interface SignedDocumentUrlResponse {
 export interface BatchSignedUrlsResponse {
   urls: Record<string, SignedDocumentUrlResponse>;
 }
+
+export interface SignedUploadUrlResponse {
+  documentId: string;
+  storagePath: string;
+  token: string;
+  signedUrl: string;
+  ownerProfileId: string;
+  ownerName: string;
+  isSharedWithFamily: boolean;
+  originalFilename: string;
+  displayName: string;
+  mimeType: string;
+  fileSize: number;
+}
+
+export interface FinalizeUploadPayload {
+  documentId: string;
+  storagePath: string;
+  originalFilename: string;
+  displayName?: string;
+  mimeType: string;
+  fileSize: number;
+  ownerProfileId?: string;
+  shareWithFamily?: boolean;
+}

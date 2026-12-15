@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockPush = vi.fn();
 const mockRefresh = vi.fn();
+const mockUploadToSignedUrl = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -11,8 +12,22 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
+vi.mock("@/lib/supabase/client", () => ({
+  createSupabaseBrowserClient: () => ({
+    storage: {
+      from: () => ({
+        uploadToSignedUrl: mockUploadToSignedUrl,
+      }),
+    },
+  }),
+}));
+
 import { UploadForm } from "@/components/vault/upload-form";
+import { MAX_FILE_SIZE_BYTES } from "@/lib/constants";
 import { getPreviewWorkspaceState } from "@/lib/preview-data";
+
+const VALID_PDF_HEADER = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
+const VALID_JPG_HEADER = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
 
 describe("UploadForm", () => {
   beforeEach(() => {
@@ -56,7 +71,7 @@ describe("UploadForm", () => {
     ).toBeInTheDocument();
   });
 
-  it("rejects unsupported file formats immediately in the UI", () => {
+  it("rejects unsupported formats and files over 25 MB immediately in the UI", () => {
     const state = getPreviewWorkspaceState("individual");
     const { container } = render(
       <UploadForm
@@ -73,49 +88,71 @@ describe("UploadForm", () => {
 
     const badFile = new File(["hello"], "notes.txt", { type: "text/plain" });
     fireEvent.change(fileInput, { target: { files: [badFile] } });
-
     expect(screen.getByRole("alert")).toHaveTextContent(
       /unsupported file format/i
     );
+
+    const hugeFile = {
+      name: "too-big.jpg",
+      type: "image/jpeg",
+      size: MAX_FILE_SIZE_BYTES + 1,
+    } as File;
+    Object.defineProperty(fileInput, "files", {
+      configurable: true,
+      value: [hugeFile],
+    });
+    fireEvent.change(fileInput);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /maximum allowed size is 25 mb/i
+    );
   });
 
-  it("submits multipart upload, prevents duplicate submissions, and redirects on success", async () => {
+  it("uploads a 5.26 MB JPG directly via signed upload URL without sending bytes through Next.js API", async () => {
     const state = getPreviewWorkspaceState("individual");
-    let sendCount = 0;
-    let triggerLoad: (() => void) | null = null;
+    const jpgBytes = new Uint8Array(5_515_510);
+    jpgBytes.set(VALID_JPG_HEADER, 0);
+    const largeJpg = new File([jpgBytes], "family-trip.jpg", {
+      type: "image/jpeg",
+    });
 
-    class MockXMLHttpRequest {
-      upload = {
-        onprogress: null as ((ev: ProgressEvent) => void) | null,
-      };
-      onload: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-      onabort: (() => void) | null = null;
-      status = 201;
-      responseText = JSON.stringify({
-        document: {
-          id: "doc-1",
-          display_name: "passport.pdf",
-        },
+    let resolveUpload!: (val: { data: { path: string }; error: null }) => void;
+    mockUploadToSignedUrl.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveUpload = resolve;
+        })
+    );
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd1",
+          storagePath: "fam/dad/doc1/family-trip.jpg",
+          token: "signed-upload-token",
+          signedUrl: "https://project.supabase.co/storage/v1/object/upload/sign/doc",
+          ownerProfileId: state.profile.id,
+          ownerName: "Dad",
+          isSharedWithFamily: false,
+          originalFilename: "family-trip.jpg",
+          displayName: "family-trip.jpg",
+          mimeType: "image/jpeg",
+          fileSize: largeJpg.size,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          document: {
+            id: "dddddddd-dddd-4ddd-8ddd-ddddddddddd1",
+            display_name: "family-trip.jpg",
+            file_size: largeJpg.size,
+          },
+        }),
       });
-      open = vi.fn();
-      send = vi.fn((body: FormData) => {
-        sendCount += 1;
-        // Individual account must never send ownerProfileId from frontend
-        expect(body.get("ownerProfileId")).toBeNull();
-        expect(body.get("file")).toBeTruthy();
 
-        this.upload.onprogress?.({
-          lengthComputable: true,
-          loaded: 50,
-          total: 100,
-        } as ProgressEvent);
-
-        triggerLoad = () => this.onload?.();
-      });
-    }
-
-    vi.stubGlobal("XMLHttpRequest", MockXMLHttpRequest);
+    vi.stubGlobal("fetch", fetchMock);
 
     const { container } = render(
       <UploadForm
@@ -129,45 +166,92 @@ describe("UploadForm", () => {
     const fileInput = container.querySelector(
       "#document-file-input"
     ) as HTMLInputElement;
-    const validFile = new File([new Uint8Array([1, 2, 3])], "passport.pdf", {
-      type: "application/pdf",
-    });
-    fireEvent.change(fileInput, { target: { files: [validFile] } });
+    fireEvent.change(fileInput, { target: { files: [largeJpg] } });
 
     const submitButton = screen.getByRole("button", { name: /save document/i });
     fireEvent.click(submitButton);
-    fireEvent.click(submitButton); // Second click while uploading must be ignored
+    fireEvent.click(submitButton); // Duplicate click must be ignored
 
-    expect(sendCount).toBe(1);
+    await waitFor(() => {
+      expect(mockUploadToSignedUrl).toHaveBeenCalledTimes(1);
+    });
+
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/documents/upload-url",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+    const prepareBody = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(prepareBody.ownerProfileId).toBeUndefined();
+    expect(prepareBody.fileSize).toBe(5_515_510);
 
-    triggerLoad!();
+    expect(mockUploadToSignedUrl).toHaveBeenCalledWith(
+      "fam/dad/doc1/family-trip.jpg",
+      "signed-upload-token",
+      largeJpg,
+      { contentType: "image/jpeg" }
+    );
+
+    resolveUpload({ data: { path: "fam/dad/doc1/family-trip.jpg" }, error: null });
 
     await waitFor(() => {
       expect(mockPush).toHaveBeenCalledWith("/documents");
       expect(mockRefresh).toHaveBeenCalled();
     });
+
+    // Finalize call only sends JSON metadata, never FormData/file bytes
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/documents",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      })
+    );
   });
 
-  it("displays a clear error message when upload fails on the server", async () => {
+  it("cleans up orphan object and displays error when finalize fails after storage upload", async () => {
     const state = getPreviewWorkspaceState("family");
+    mockUploadToSignedUrl.mockResolvedValue({
+      data: { path: "fam/mom/doc2/scan.jpg" },
+      error: null,
+    });
 
-    class MockErrorXHR {
-      upload = { onprogress: null };
-      onload: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-      onabort: (() => void) | null = null;
-      status = 502;
-      responseText = JSON.stringify({
-        error: "Unable to upload. Please try again.",
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd2",
+          storagePath: "fam/mom/doc2/scan.jpg",
+          token: "tok-2",
+          signedUrl: "https://project.supabase.co/upload",
+          ownerProfileId: state.profile.id,
+          ownerName: "All Family",
+          isSharedWithFamily: true,
+          originalFilename: "scan.jpg",
+          displayName: "scan.jpg",
+          mimeType: "image/jpeg",
+          fileSize: VALID_JPG_HEADER.byteLength,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({
+          error: "Unable to upload. Please try again.",
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ ok: true }),
       });
-      open = vi.fn();
-      send = vi.fn(() => {
-        this.onload?.();
-      });
-    }
 
-    vi.stubGlobal("XMLHttpRequest", MockErrorXHR);
+    vi.stubGlobal("fetch", fetchMock);
 
     const { container } = render(
       <UploadForm
@@ -184,7 +268,7 @@ describe("UploadForm", () => {
     fireEvent.change(fileInput, {
       target: {
         files: [
-          new File([new Uint8Array([1, 2])], "scan.jpg", {
+          new File([VALID_JPG_HEADER], "scan.jpg", {
             type: "image/jpeg",
           }),
         ],
@@ -197,32 +281,49 @@ describe("UploadForm", () => {
       /unable to upload\. please try again\./i
     );
     expect(mockPush).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "/api/documents/upload-url",
+      expect.objectContaining({ method: "DELETE" })
+    );
   });
 
-  it("sends shareWithFamily=true when individual selects All Family Members", async () => {
+  it("sends shareWithFamily=true when individual selects All Family Members for a small PDF", async () => {
     const state = getPreviewWorkspaceState("individual");
-    let capturedBody: FormData | null = null;
+    mockUploadToSignedUrl.mockResolvedValue({
+      data: { path: "fam/dad/doc3/family-policy.pdf" },
+      error: null,
+    });
 
-    class MockSharedXHR {
-      upload = { onprogress: null };
-      onload: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-      onabort: (() => void) | null = null;
-      status = 201;
-      responseText = JSON.stringify({
-        document: {
-          id: "doc-shared",
-          display_name: "family-policy.pdf",
-        },
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          documentId: "dddddddd-dddd-4ddd-8ddd-ddddddddddd3",
+          storagePath: "fam/dad/doc3/family-policy.pdf",
+          token: "tok-3",
+          signedUrl: "https://project.supabase.co/upload",
+          ownerProfileId: state.profile.id,
+          ownerName: "Dad",
+          isSharedWithFamily: true,
+          originalFilename: "family-policy.pdf",
+          displayName: "family-policy.pdf",
+          mimeType: "application/pdf",
+          fileSize: VALID_PDF_HEADER.byteLength,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          document: {
+            id: "dddddddd-dddd-4ddd-8ddd-ddddddddddd3",
+            display_name: "family-policy.pdf",
+          },
+        }),
       });
-      open = vi.fn();
-      send = vi.fn((body: FormData) => {
-        capturedBody = body;
-        this.onload?.();
-      });
-    }
 
-    vi.stubGlobal("XMLHttpRequest", MockSharedXHR);
+    vi.stubGlobal("fetch", fetchMock);
 
     const { container } = render(
       <UploadForm
@@ -239,7 +340,7 @@ describe("UploadForm", () => {
     fireEvent.change(fileInput, {
       target: {
         files: [
-          new File([new Uint8Array([1, 2, 3])], "family-policy.pdf", {
+          new File([VALID_PDF_HEADER], "family-policy.pdf", {
             type: "application/pdf",
           }),
         ],
@@ -255,8 +356,12 @@ describe("UploadForm", () => {
       expect(mockPush).toHaveBeenCalledWith("/documents");
     });
 
-    expect(capturedBody).not.toBeNull();
-    expect(capturedBody!.get("shareWithFamily")).toBe("true");
-    expect(capturedBody!.get("ownerProfileId")).toBeNull();
+    const prepBody = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(prepBody.shareWithFamily).toBe(true);
+    expect(prepBody.ownerProfileId).toBeUndefined();
+
+    const finBody = JSON.parse(fetchMock.mock.calls[1][1].body as string);
+    expect(finBody.shareWithFamily).toBe(true);
+    expect(finBody.ownerProfileId).toBeUndefined();
   });
 });
