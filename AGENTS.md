@@ -7,3 +7,10 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Workflow rules
+
+- Use Context7 for latest docs if needed.
+- Check Supabase schema before DB changes and ask before any write.
+- After changes, run typecheck, lint, test, and build, then verify the affected page with Playwright.
+- Never read or edit `.env.local`.
